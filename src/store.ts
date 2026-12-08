@@ -14,6 +14,7 @@ export interface Snapshot { v: 1; accounts: Account[]; txs: Tx[]; vals: { acc: n
 
 export interface Store {
   accounts(): Promise<Account[]>; saveAccount(a: Omit<Account, "id"> & { id?: number }): Promise<number>;
+  deleteAccount(id: number): Promise<void>;
   txs(): Promise<Tx[]>; addTxs(t: Tx[]): Promise<number>; deleteTxs(keys: string[]): Promise<void>; updateTx(key: string, patch: Partial<Tx>): Promise<void>;
   valuations(accountId: number): Promise<Valuation[]>; setValuations(accountId: number, v: Valuation[]): Promise<void>;
   settings(): Promise<Settings>; saveSettings(s: Settings): Promise<void>;
@@ -39,10 +40,19 @@ export async function openStore(name = "finanzas"): Promise<Store> {
   const self: Store = {
     accounts: () => req(os("accounts").getAll()),
     async saveAccount(a) { const id = a.id ?? newId(); await req(os("accounts", true).put({ ...a, id, u: now() })); return id; },
+    async deleteAccount(id) {
+      const txs = (await self.txs()).filter(t => t.accountId === id), vals = await self.valuations(id), u = now();
+      const t = db.transaction(["accounts", "tx", "val", "del"], "readwrite");
+      t.objectStore("accounts").delete(id); t.objectStore("val").delete(id); t.objectStore("del").put(u, "acc:" + id);
+      for (const x of txs) { t.objectStore("tx").delete(x.key); t.objectStore("del").put(u, "tx:" + x.key); }
+      for (const v of vals) t.objectStore("del").put(u, `val:${id}|${v.date}`);
+      await done(t);
+    },
     txs: () => req(os("tx").getAll()),
-    async addTxs(list) { let n = 0;
+    async addTxs(list) { let n = 0; const dead = new Set((await req(os("del").getAllKeys())) as string[]);
       const t = db.transaction("tx", "readwrite"), s = t.objectStore("tx");
       for (const x of list) {
+        if (dead.has("tx:" + x.key) && !x.key.startsWith("mirror-")) continue;      // lo borraste a propósito: no vuelve al reimportar
         if (await req(s.count(x.key))) continue; s.put({ ...x, u: now() }); n++; }
       await done(t); return n; },
     async deleteTxs(keys) { const t = db.transaction(["tx", "del"], "readwrite"); for (const k of keys) { t.objectStore("tx").delete(k); t.objectStore("del").put(now(), "tx:" + k); } await done(t); },
@@ -85,7 +95,7 @@ export async function openStore(name = "finanzas"): Promise<Store> {
       for (const v of [...mine.vals, ...s.vals]) { const id = `${v.acc}|${v.date}`, c = all.get(id); if (!c || v.u > c.u) all.set(id, v); }
       const byAcc = new Map<number, Valuation[]>();
       for (const [id, v] of all) { if (dead(`val:${id}`, v.u)) continue; (byAcc.get(v.acc) ?? byAcc.set(v.acc, []).get(v.acc)!).push({ date: v.date, value: v.value, u: v.u }); }
-      for (const a of new Set([...mine.accounts, ...s.accounts].map(x => x.id))) V.put((byAcc.get(a) ?? []).sort((x, y) => x.date.localeCompare(y.date)), a);
+      for (const a of new Set([...mine.accounts, ...s.accounts].map(x => x.id))) if (dead("acc:" + a, mAcc.get(a)?.u ?? s.accounts.find(x => x.id === a)?.u ?? 0)) V.delete(a); else V.put((byAcc.get(a) ?? []).sort((x, y) => x.date.localeCompare(y.date)), a);
       if (s.settings && (s.settings.u ?? 0) > (mine.settings?.u ?? 0)) K.put({ ...s.settings, driveClientId: s.settings.driveClientId ?? mine.settings?.driveClientId }, "settings");
       await done(t);
     },

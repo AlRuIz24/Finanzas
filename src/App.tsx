@@ -197,7 +197,31 @@ function InvCard({ a, vals, flows, st, onChange }: { a: Account; vals: Valuation
     </div>}</div>;
 }
 
+function TxEditor({ t, accs, st, reload, close }: { t: Tx | null; accs: Account[]; st: Store; reload: () => Promise<void>; close: () => void }) {
+  const [f, setF] = useState({ date: t?.date ?? today(), concept: t?.concept ?? "", amount: t ? String(t.amount).replace(".", ",") : "", accountId: t?.accountId ?? accs[0]?.id, category: t?.category ?? "Sin categoría" });
+  const [sure, setSure] = useState(false), [err, setErr] = useState("");
+  const amount = parseFloat(f.amount.replace(",", "."));
+  const cats = [...(CATEGORIES.some(([c]) => c === f.category) ? [] : [[f.category]]), ...CATEGORIES];
+  return <div className="sheet" onClick={close}><div onClick={e => e.stopPropagation()}>
+    <h3>{t ? "Editar movimiento" : "Añadir movimiento a mano"}</h3>
+    <label className="l">Fecha</label><input type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} />
+    <label className="l">Concepto</label><input value={f.concept} onChange={e => setF({ ...f, concept: e.target.value })} />
+    <label className="l">Importe (€) — negativo si es un gasto</label><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} />
+    <label className="l">Cuenta</label><select value={f.accountId} onChange={e => setF({ ...f, accountId: +e.target.value })}>{accs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+    <label className="l">Categoría</label><select value={f.category} onChange={e => setF({ ...f, category: e.target.value })}>{cats.map(([c]) => <option key={c}>{c}</option>)}</select>
+    {err && <p className="bad">{err}</p>}
+    <button className="pri red" onClick={async () => {
+      if (!f.date || !Number.isFinite(amount) || amount === 0) return setErr("Pon una fecha y un importe distinto de 0.");
+      const patch = { date: f.date, concept: f.concept.trim(), amount: Math.round(amount * 100) / 100, accountId: f.accountId, category: f.category };
+      if (t) await st.updateTx(t.key, patch); else await st.addTxs([{ key: "m-" + crypto.randomUUID().replace(/-/g, ""), ...patch }]);
+      await reload(); close(); }}>Guardar</button>
+    {t && <div><button className="pri" style={{ color: "var(--bad)" }} onClick={async () => { if (!sure) return setSure(true); await st.deleteTxs([t.key]); await reload(); close(); }}>{sure ? "¿Seguro? Pulsa otra vez para eliminar" : "🗑 Eliminar movimiento"}</button>
+      {t.key.startsWith("mirror-") && <div className="cap">Es un pago de tarjeta que sumó la app automáticamente; si lo borras no volverá a crearse.</div>}</div>}
+  </div></div>;
+}
+
 function Movs({ accs, txs, st, reload }: Ctx) {
+  const [edit, setEdit] = useState<Tx | null | "nuevo">(null);
   const names = Object.fromEntries(accs.map(a => [a.id, a.name])), months = [...new Set(txs.map(t => t.date.slice(0, 7)))].sort().reverse();
   const [q, setQ] = useState(""), [n, setN] = useState(50), [mes, setMes] = useState(""), [acc, setAcc] = useState(0);
   const list = useMemo(() => txs.filter(t => (!mes || t.date.startsWith(mes)) && (!acc || t.accountId === acc) && (!q || (t.concept + t.category + names[t.accountId]).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.date.localeCompare(a.date)), [txs, q, mes, acc]);
@@ -207,12 +231,13 @@ function Movs({ accs, txs, st, reload }: Ctx) {
       <select value={mes} onChange={e => setMes(e.target.value)}><option value="">Todos los meses</option>{months.map(m => <option key={m}>{m}</option>)}</select>
       <select value={acc} onChange={e => setAcc(+e.target.value)}><option value={0}>Todas las cuentas</option>{accs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
       <input placeholder="🔍 Buscar…" value={q} onChange={e => setQ(e.target.value)} /></div>
-    <div className="cap" style={{ marginBottom: 6 }}>{list.length} movimientos</div>
-    <div className="box" style={{ padding: "4px 16px" }}>{list.slice(0, n).map(t => <div className="row" key={t.key} style={{ flexDirection: "column", gap: 2 }}>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}><span className="cap">{list.length} movimientos · toca uno para editarlo o eliminarlo</span><button className="pri" onClick={() => setEdit("nuevo")}>＋ Añadir</button></div>
+    {edit && <TxEditor t={edit === "nuevo" ? null : edit} accs={accs} st={st} reload={reload} close={() => setEdit(null)} />}
+    <div className="box" style={{ padding: "4px 16px" }}>{list.slice(0, n).map(t => <div className="row" key={t.key} style={{ flexDirection: "column", gap: 2, cursor: "pointer" }} onClick={() => setEdit(t)}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{t.concept || "—"}</span><b className="amt" style={{ color: t.amount > 0 ? "var(--green)" : undefined }}>{eur(t.amount)}</b></div>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }} className="cap"><span>{t.date} · {names[t.accountId]}</span>
-        <select style={{ width: "auto", minHeight: 30, padding: "2px 8px", fontSize: ".85rem" }} value={t.category} onChange={async e => { await st.updateTx(t.key, { category: e.target.value }); await reload(); }}>
-          {CATEGORIES.map(([c]) => <option key={c}>{c}</option>)}</select></div></div>)}
+        <select style={{ width: "auto", minHeight: 30, padding: "2px 8px", fontSize: ".85rem" }} value={t.category} onClick={e => e.stopPropagation()} onChange={async e => { await st.updateTx(t.key, { category: e.target.value }); await reload(); }}>
+          {[...(CATEGORIES.some(([c]) => c === t.category) ? [] : [[t.category]]), ...CATEGORIES].map(([c]) => <option key={c}>{c}</option>)}</select></div></div>)}
       {list.length === 0 && <div className="cap" style={{ padding: 12 }}>Sin movimientos.</div>}</div>
     {list.length > n && <button className="pri" onClick={() => setN(n + 50)}>Ver más</button>}</>;
 }
@@ -260,7 +285,14 @@ function CuentaEditor({ a, st, reload }: { a: Account; st: Store; reload: () => 
       await st.saveAccount({ ...a, tiers: tiers.filter(t => t.rate >= 0), tierMode: mode, avgStartDay: d > 1 && d <= 28 ? d : undefined, bonuses: bon.map(b => ({ ...b, name: b.name || BONUS_SHORT[b.kind] })) }); await reload(); setOk("Guardado ✔"); }}>Guardar</button> {ok}</div></details>;
 }
 
-function Cuentas({ st, accs, reload }: Ctx) {
+function AccAdmin({ a, n, st, reload }: { a: Account; n: number; st: Store; reload: () => Promise<void> }) {
+  const [name, setName] = useState(a.name), [sure, setSure] = useState(false);
+  return <div className="box" style={{ padding: 10, margin: "6px 0" }}><div style={{ display: "flex", gap: 6 }}><input value={name} onChange={e => setName(e.target.value)} />
+    <button className="pri" disabled={!name.trim() || name.trim() === a.name} onClick={async () => { await st.saveAccount({ ...a, name: name.trim() }); await reload(); }}>Renombrar</button></div>
+    <button className="pri" style={{ color: "var(--bad)" }} onClick={async () => { if (!sure) return setSure(true); await st.deleteAccount(a.id); await reload(); }}>{sure ? `¿Seguro? Se borrarán también sus ${n} movimientos. Pulsa otra vez` : "🗑 Eliminar cuenta"}</button></div>;
+}
+
+function Cuentas({ st, accs, txs, reload }: Ctx) {
   const [name, setName] = useState(""); const [kind, setKind] = useState<Account["kind"]>("cuenta"); const [cyc, setCyc] = useState<"natural" | "habil">("natural");
   const cards = accs.filter(a => a.kind === "tarjeta");
   return <><h3>Cuentas</h3>{accs.map(a => <div className="row" key={a.id}><span>{a.name} <span className="cap">({a.kind})</span></span>
@@ -268,6 +300,7 @@ function Cuentas({ st, accs, reload }: Ctx) {
     {a.kind === "cuenta" && cards.length > 0 && <select style={{ width: "auto" }} value={a.cardId ?? -1} onChange={async e => { const v = +e.target.value; await st.saveAccount({ ...a, cardId: v < 0 ? undefined : v }); await reload(); }}><option value={-1}>Tarjeta: auto</option><option value={0}>Sin tarjeta</option>{cards.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
     <label className="cap"><input type="checkbox" style={{ width: "auto" }} checked={a.liquid} onChange={async e => { await st.saveAccount({ ...a, liquid: e.target.checked }); await reload(); }} /> líquida</label></div>)}
     {accs.filter(a => a.kind === "cuenta").map(a => <div key={"e" + a.id}><b>{a.name}</b><CuentaEditor a={a} st={st} reload={reload} /></div>)}
+    <h3>Renombrar o eliminar una cuenta</h3>{accs.map(a => <AccAdmin key={a.id} a={a} n={txs.filter(t => t.accountId === a.id).length} st={st} reload={reload} />)}
     <input placeholder="Nombre (p. ej. BBVA)" value={name} onChange={e => setName(e.target.value)} />
     <select value={kind} onChange={e => setKind(e.target.value as Account["kind"])}><option value="cuenta">Cuenta</option><option value="tarjeta">Tarjeta de crédito</option><option value="inversion">Inversión</option></select>
     {kind === "tarjeta" && <select value={cyc} onChange={e => setCyc(e.target.value as "natural" | "habil")}><option value="natural">Se liquida por mes natural</option><option value="habil">Del penúltimo día hábil al penúltimo día hábil (Santander)</option></select>}
