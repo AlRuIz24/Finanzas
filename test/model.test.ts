@@ -1,0 +1,21 @@
+import "fake-indexeddb/auto";
+import { it, expect } from "vitest";
+import { openStore } from "../src/store";
+import { toTxs, monthSpend, balanceOf } from "../src/model";
+import { parseBankFile } from "../src/read";
+import { readFileSync } from "fs";
+const DIR = process.env.BANK_DIR!;
+it("importar dos veces no duplica y calcula saldo", async () => {
+  const st = await openStore("t" + Math.random());
+  const id = await st.saveAccount({ name: "BBVA", kind: "cuenta", liquid: true });
+  const p = parseBankFile(new Uint8Array(readFileSync(`${DIR}/d824c95c-bbva.xlsx`)));
+  const acc = { id, name: "BBVA", kind: "cuenta" as const, liquid: true, anchorDate: p.lastBalance![0], anchorBalance: p.lastBalance![1] };
+  await st.saveAccount(acc);
+  const t = await toTxs(acc, p.items, ["Alba Ruiz Izquierdo"]);
+  expect(await st.addTxs(t)).toBe(t.length);
+  expect(await st.addTxs(t)).toBe(0);
+  const all = await st.txs();
+  expect(all.length).toBe(p.items.length);
+  expect(balanceOf(acc, all)).toBeCloseTo(24500.19, 2);
+  expect(monthSpend(all, "2026-11")).toBeGreaterThan(0);
+});

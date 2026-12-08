@@ -1,0 +1,91 @@
+// Almacenamiento local en el propio dispositivo (IndexedDB). Cada registro lleva `u` (última modificación) y los borrados
+// dejan una lápida: así dos dispositivos se pueden fusionar registro a registro sin perder datos.
+export interface Account { id: number; name: string; kind: "cuenta" | "tarjeta" | "inversion"; liquid: boolean; anchorDate?: string; anchorBalance?: number; cardCycle?: "natural" | "habil"; cardId?: number; u?: number }
+export interface Valuation { date: string; value: number; u?: number }
+export interface Tx { key: string; accountId: number; date: string; concept: string; amount: number; category: string; u?: number }
+export interface Settings { budget: number; owners: string[]; mode: "local" | "drive"; driveClientId?: string; u?: number }
+export const DEFAULT_SETTINGS: Settings = { budget: 1727.6, owners: [], mode: "local" };
+
+/** Contenido completo para copias y sincronización. */
+export interface Snapshot { v: 1; accounts: Account[]; txs: Tx[]; vals: { acc: number; date: string; value: number; u: number }[]; settings: Settings | null; del: Record<string, number> }
+
+export interface Store {
+  accounts(): Promise<Account[]>; saveAccount(a: Omit<Account, "id"> & { id?: number }): Promise<number>;
+  txs(): Promise<Tx[]>; addTxs(t: Tx[]): Promise<number>; deleteTxs(keys: string[]): Promise<void>; updateTx(key: string, patch: Partial<Tx>): Promise<void>;
+  valuations(accountId: number): Promise<Valuation[]>; setValuations(accountId: number, v: Valuation[]): Promise<void>;
+  settings(): Promise<Settings>; saveSettings(s: Settings): Promise<void>;
+  snapshot(): Promise<Snapshot>; merge(s: Snapshot): Promise<void>;
+}
+
+const req = <T,>(r: IDBRequest<T>) => new Promise<T>((ok, ko) => { r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+const done = (t: IDBTransaction) => new Promise<void>((ok, ko) => { t.oncomplete = () => ok(); t.onerror = () => ko(t.error); t.onabort = () => ko(t.error); });
+let last = 0; const now = () => (last = Math.max(Date.now(), last + 1));      // monótono: dos escrituras seguidas nunca empatan
+const newId = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);       // ids únicos entre dispositivos (sin colisiones)
+
+export async function openStore(name = "finanzas"): Promise<Store> {
+  const db = await new Promise<IDBDatabase>((ok, ko) => {
+    const o = indexedDB.open(name, 3);
+    o.onupgradeneeded = () => { const d = o.result;
+      for (const [n, opt] of [["accounts", { keyPath: "id" }], ["tx", { keyPath: "key" }], ["kv", undefined], ["val", undefined], ["del", undefined]] as const)
+        if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, opt as IDBObjectStoreParameters | undefined); };
+    o.onsuccess = () => ok(o.result); o.onerror = () => ko(o.error);
+  });
+  const os = (n: string, rw = false) => db.transaction(n, rw ? "readwrite" : "readonly").objectStore(n);
+  const tomb = async (id: string, u = now()) => { await req(os("del", true).put(u, id)); };
+
+  const self: Store = {
+    accounts: () => req(os("accounts").getAll()),
+    async saveAccount(a) { const id = a.id ?? newId(); await req(os("accounts", true).put({ ...a, id, u: now() })); return id; },
+    txs: () => req(os("tx").getAll()),
+    async addTxs(list) { let n = 0;
+      const t = db.transaction("tx", "readwrite"), s = t.objectStore("tx");
+      for (const x of list) {
+        if (await req(s.count(x.key))) continue; s.put({ ...x, u: now() }); n++; }
+      await done(t); return n; },
+    async deleteTxs(keys) { const t = db.transaction(["tx", "del"], "readwrite"); for (const k of keys) { t.objectStore("tx").delete(k); t.objectStore("del").put(now(), "tx:" + k); } await done(t); },
+    async updateTx(key, patch) { const s = os("tx", true), cur = await req(s.get(key)); if (cur) await req(s.put({ ...cur, ...patch, u: now() })); },
+    async valuations(id) { return ((await req(os("val").get(id))) as Valuation[] | undefined) ?? []; },
+    async setValuations(id, v) {
+      const old = await self.valuations(id), keep = new Map(v.map(x => [x.date, x]));
+      for (const o of old) if (!keep.has(o.date)) await tomb(`val:${id}|${o.date}`);
+      const stamped = v.map(x => { const o = old.find(y => y.date === x.date); return o && o.value === x.value ? o : { date: x.date, value: x.value, u: now() }; });
+      await req(os("val", true).put(stamped.sort((a, b) => a.date.localeCompare(b.date)), id)); },
+    async settings() { return { ...DEFAULT_SETTINGS, ...((await req(os("kv").get("settings"))) ?? {}) }; },
+    async saveSettings(s) { await req(os("kv", true).put({ ...s, u: now() }, "settings")); },
+
+    async snapshot() {
+      const vals: Snapshot["vals"] = []; const accs = await self.accounts();
+      for (const a of accs) for (const v of await self.valuations(a.id)) vals.push({ acc: a.id, date: v.date, value: v.value, u: v.u ?? 0 });
+      const del: Record<string, number> = {}; const keys = await req(os("del").getAllKeys()) as string[];
+      for (const k of keys) del[k] = (await req(os("del").get(k))) as number;
+      const raw = (await req(os("kv").get("settings"))) as Settings | undefined;
+      return { v: 1, accounts: accs, txs: await self.txs(), vals, settings: raw ?? null, del };
+    },
+
+    /** Fusión registro a registro: gana la modificación más reciente; un borrado más reciente que el registro lo elimina. */
+    async merge(s) {
+      const mine = await self.snapshot(), del = { ...mine.del };
+      for (const [k, u] of Object.entries(s.del)) del[k] = Math.max(del[k] ?? 0, u);
+      const dead = (id: string, u: number) => (del[id] ?? 0) >= u && id in del;
+      const t = db.transaction(["accounts", "tx", "val", "kv", "del"], "readwrite");
+      const A = t.objectStore("accounts"), T = t.objectStore("tx"), V = t.objectStore("val"), K = t.objectStore("kv"), D = t.objectStore("del");
+      for (const [k, u] of Object.entries(del)) D.put(u, k);
+      const mAcc = new Map(mine.accounts.map(a => [a.id, a]));
+      for (const a of [...mine.accounts, ...s.accounts]) {
+        const win = [mAcc.get(a.id), ...s.accounts.filter(x => x.id === a.id)].filter(Boolean).sort((x, y) => (y!.u ?? 0) - (x!.u ?? 0))[0]!;
+        if (dead("acc:" + a.id, win.u ?? 0)) A.delete(a.id); else A.put(win);
+      }
+      const mTx = new Map(mine.txs.map(x => [x.key, x]));
+      for (const x of s.txs) { if (dead("tx:" + x.key, x.u ?? 0)) { T.delete(x.key); continue; } const m = mTx.get(x.key); if (!m || (x.u ?? 0) > (m.u ?? 0)) T.put(x); }
+      for (const m of mine.txs) if (dead("tx:" + m.key, m.u ?? 0)) T.delete(m.key);
+      const all = new Map<string, Snapshot["vals"][number]>();
+      for (const v of [...mine.vals, ...s.vals]) { const id = `${v.acc}|${v.date}`, c = all.get(id); if (!c || v.u > c.u) all.set(id, v); }
+      const byAcc = new Map<number, Valuation[]>();
+      for (const [id, v] of all) { if (dead(`val:${id}`, v.u)) continue; (byAcc.get(v.acc) ?? byAcc.set(v.acc, []).get(v.acc)!).push({ date: v.date, value: v.value, u: v.u }); }
+      for (const a of new Set([...mine.accounts, ...s.accounts].map(x => x.id))) V.put((byAcc.get(a) ?? []).sort((x, y) => x.date.localeCompare(y.date)), a);
+      if (s.settings && (s.settings.u ?? 0) > (mine.settings?.u ?? 0)) K.put({ ...s.settings, driveClientId: s.settings.driveClientId ?? mine.settings?.driveClientId }, "settings");
+      await done(t);
+    },
+  };
+  return self;
+}

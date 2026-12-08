@@ -1,0 +1,18 @@
+:root{--bg:#f4f6f5;--card:#fff;--ink:#14201d;--mut:#66746f;--acc:#0f766e;--bad:#c2410c;--line:#e2e8e5}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1514;--card:#16201e;--ink:#e8efed;--mut:#93a19c;--acc:#2dd4bf;--bad:#fb923c;--line:#25332f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+.app{max-width:640px;margin:0 auto;padding:0 16px 88px}
+header{display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 0 8px}
+header h1{font-size:20px;margin:0}.icons{display:flex;gap:4px}
+.ib{background:none;border:0;font-size:22px;padding:6px 8px;border-radius:10px;color:var(--ink)}.ib:active{background:var(--line)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;padding:10px 4px;font-size:13px;color:var(--mut)}nav button.on{color:var(--acc);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}
+.big{font-size:34px;font-weight:700}.mut{color:var(--mut);font-size:13px}.bad{color:var(--bad)}.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--acc)}.bar i.over{background:var(--bad)}
+input,select,button.pri{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%;margin:4px 0}
+button.pri{background:var(--acc);color:#fff;border:0;font-weight:600}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:5}
+.sheet>div{background:var(--bg);width:100%;max-width:640px;margin:0 auto;border-radius:20px 20px 0 0;padding:16px;max-height:88vh;overflow:auto}
+.warn{background:#fef3c7;color:#78350f;border-radius:12px;padding:10px;font-size:13px;margin:8px 0}
+.amt{font-variant-numeric:tabular-nums;white-space:nowrap}

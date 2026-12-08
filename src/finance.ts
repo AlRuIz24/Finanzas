@@ -1,0 +1,130 @@
+// Ciclos de tarjeta, pagos de tarjeta e inversión (port de core.py)
+import { norm } from "./text";
+import type { Account, Tx, Valuation } from "./store";
+
+export type CycleMode = "natural" | "habil";
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const utc = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d));
+const parse = (s: string) => { const [y, m, d] = s.split("-").map(Number); return utc(y, m, d); };
+
+/** Días hábiles (lunes a viernes, sin festivos) del mes. */
+function bdays(y: number, m: number): string[] {
+  const out: string[] = []; const n = utc(y, m + 1, 0).getUTCDate();
+  for (let d = 1; d <= n; d++) { const w = utc(y, m, d).getUTCDay(); if (w >= 1 && w <= 5) out.push(iso(utc(y, m, d))); }
+  return out;
+}
+
+/** Ciclo que se liquida en el mes m: [corte anterior, corte de este mes). El día de corte pertenece al ciclo siguiente. */
+export function cycleBounds(mode: CycleMode, y: number, m: number): [string, string] {
+  if (mode === "habil") {
+    const [py, pm] = m === 1 ? [y - 1, 12] : [y, m - 1];
+    const a = bdays(py, pm), b = bdays(y, m);
+    return [a[a.length - 2], b[b.length - 2]];
+  }
+  return [iso(utc(y, m, 1)), iso(utc(y, m + 1, 1))];
+}
+
+const ym = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}`;
+const addMonths = (y: number, m: number, k: number): [number, number] => { const t = y * 12 + (m - 1) + k; return [Math.floor(t / 12), (t % 12) + 1]; };
+
+/** Ciclo (inicio, fin, 'AAAA-MM' de liquidación) que contiene la fecha d. */
+export function cycleOf(mode: CycleMode, d: string): [string, string, string] {
+  const dt = parse(d), y0 = dt.getUTCFullYear(), m0 = dt.getUTCMonth() + 1;
+  for (const off of [0, 1]) {
+    const [y, m] = addMonths(y0, m0, off), [a, b] = cycleBounds(mode, y, m);
+    if (a <= d && d < b) return [a, b, ym(y, m)];
+  }
+  const [a, b] = cycleBounds(mode, y0, m0);
+  return [a, b, ym(y0, m0)];
+}
+
+export interface CycleRow { liquidacion: string; desde: string; hasta: string; compras: number; n: number; abierto: boolean }
+export function cycleTable(txs: { date: string; amount: number }[], mode: CycleMode, n = 6, today = iso(new Date())): CycleRow[] {
+  const cur = cycleOf(mode, today)[2]; let [y, m] = cur.split("-").map(Number); const rows: CycleRow[] = [];
+  for (let k = 0; k < n; k++) {
+    const [a, b] = cycleBounds(mode, y, m);
+    const g = txs.filter(t => t.date >= a && t.date < b && t.amount < 0);
+    rows.push({ liquidacion: ym(y, m), desde: a, hasta: b, compras: Math.round(Math.abs(g.reduce((s, t) => s + t.amount, 0)) * 100) / 100, n: g.length, abierto: a <= today && today < b });
+    [y, m] = addMonths(y, m, -1);
+  }
+  return rows;
+}
+
+/** Compras del ciclo que se liquida en el mes `ymSel` (en negativo, como en la app de Python). */
+export function cardCycleTotal(a: Account, txs: Tx[], ymSel: string): { total: number; desde: string; hasta: string } {
+  const [y, m] = ymSel.split("-").map(Number), [d0, d1] = cycleBounds(a.cardCycle ?? "natural", y, m);
+  const total = txs.filter(t => t.accountId === a.id && t.date >= d0 && t.date < d1 && t.amount < 0).reduce((s, t) => s + t.amount, 0);
+  return { total: Math.round(total * 100) / 100, desde: d0, hasta: d1 };
+}
+
+// ── Pagos de tarjeta: lo que sale de la cuenta se suma a la tarjeta ──
+const CARD_WORDS = ["liquidacion de las tarjetas", "liquidacion de tarjeta", "liquidacion tarjeta", "ingreso en tarjeta", "pago de tarjeta", "pago tarjeta"];
+const hasWord = (t: string, kw: string) => new RegExp("(?<![a-z0-9])" + kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(t);
+const first = (s: string) => norm(s).split(/\s+/).filter(Boolean)[0] ?? "";
+
+/** Cuenta ↔ tarjeta: enlace explícito (cardId; 0 = ninguna) o primera palabra común si es única. */
+export function linkedCard(a: Account, cards: Account[]): Account | undefined {
+  if (a.cardId === 0) return undefined;
+  if (a.cardId) return cards.find(c => c.id === a.cardId);
+  const cand = cards.filter(c => first(c.name) === first(a.name));
+  return cand.length === 1 ? cand[0] : undefined;
+}
+
+/** Devuelve los apuntes espejo a crear y las claves de apuntes espejo que ya no hacen falta. Repetible (idempotente). */
+export function cardMirrors(accs: Account[], txs: Tx[], windowDays = 5): { add: Tx[]; remove: string[] } {
+  const cards = accs.filter(a => a.kind === "tarjeta"), add: Tx[] = [], remove: string[] = [];
+  if (!cards.length) return { add, remove };
+  const allKeys = new Set(txs.map(t => t.key));
+  for (const a of accs.filter(x => x.kind !== "tarjeta")) {
+    const card = linkedCard(a, cards); if (!card) continue;
+    const src = txs.filter(t => t.accountId === a.id && t.amount < 0 && CARD_WORDS.some(w => hasWord(norm(t.concept), w)));
+    const cardTx = txs.filter(t => t.accountId === card.id), mirrors = cardTx.filter(t => t.key.startsWith("mirror-")), real = cardTx.filter(t => !t.key.startsWith("mirror-"));
+    const have = new Set(mirrors.map(t => t.key)), used = new Set<string>(), keep = new Set<string>();
+    for (const s of src) {
+      const cand = real.find(r => Math.abs(r.amount - Math.abs(s.amount)) < 0.005 && !used.has(r.key) &&
+        Math.abs(Date.parse(r.date) - Date.parse(s.date)) <= windowDays * 86400000);
+      if (cand) { used.add(cand.key); continue; }
+      const key = `mirror-${s.key}`; keep.add(key);
+      if (!have.has(key)) add.push({ key, accountId: card.id, date: s.date, concept: `Pago desde ${a.name}: ${s.concept}`, amount: Math.abs(s.amount), category: "Transferencia interna" });
+    }
+    const own = new Set(txs.filter(t => t.accountId === a.id).map(t => t.key));
+    for (const m of mirrors) { const sid = m.key.slice(7); if ((own.has(sid) && !keep.has(m.key)) || !allKeys.has(sid)) remove.push(m.key); }
+  }
+  return { add, remove };
+}
+
+// ── Inversión ──
+type Flow = { date: string; amount: number; category: string };
+const flowsOf = (f: Flow[]) => f.filter(x => x.category !== "Compra de fondos");
+export const invested = (f: Flow[]) => flowsOf(f).reduce((s, x) => s + x.amount, 0);
+
+/** Saldo a efectos de ahorro: el MENOR entre lo invertido y su valor actual. [saldo, invertido, valor|null] */
+export function investBalance(vals: Valuation[], flows: Flow[], hasta?: string): [number, number, number | null] {
+  const fl = hasta ? flows.filter(f => f.date <= hasta) : flows, inv = invested(fl);
+  const v = (hasta ? vals.filter(x => x.date <= hasta) : vals).slice().sort((a, b) => a.date.localeCompare(b.date));
+  const valor = v.length ? v[v.length - 1].value : null;
+  return [valor !== null ? Math.min(inv, valor) : inv, inv, valor];
+}
+
+export function investSummary(vals: Valuation[], flows: Flow[]) {
+  const ap = flowsOf(flows).slice().sort((a, b) => a.date.localeCompare(b.date));
+  const aportado = ap.reduce((s, x) => s + x.amount, 0);
+  const out = { aportado, n: ap.length, primera_aport: ap[0]?.date ?? null, ultima_aport: ap.length ? ap[ap.length - 1].date : null,
+    valor: null as number | null, fecha_valor: null as string | null, v0: null as number | null, fecha_v0: null as string | null,
+    ganancia_total: null as number | null, rent_total: null as number | null, ganancia_conocida: null as number | null, rent_conocida: null as number | null,
+    serie: [] as { fecha: string; Valor: number | null; Aportado: number }[] };
+  const v = vals.slice().sort((a, b) => a.date.localeCompare(b.date));
+  if (!v.length) return out;
+  const last = v[v.length - 1], f0 = v[0];
+  out.valor = last.value; out.fecha_valor = last.date; out.v0 = f0.value; out.fecha_v0 = f0.date;
+  const sum = (p: (x: Flow) => boolean) => ap.filter(p).reduce((s, x) => s + x.amount, 0);
+  const apHasta = sum(x => x.date <= last.date);
+  out.ganancia_total = last.value - apHasta; out.rent_total = apHasta > 0 ? out.ganancia_total / apHasta * 100 : null;
+  const post = sum(x => x.date > f0.date && x.date <= last.date);
+  out.ganancia_conocida = last.value - f0.value - post;
+  const base = f0.value + post; out.rent_conocida = base > 0 ? out.ganancia_conocida / base * 100 : null;
+  const dates = [...new Set([...v.map(x => x.date), ...ap.map(x => x.date)])].sort();
+  let cur: number | null = null; const byDate = new Map(v.map(x => [x.date, x.value]));
+  out.serie = dates.map(d => { if (byDate.has(d)) cur = byDate.get(d)!; return { fecha: d, Valor: cur, Aportado: sum(x => x.date <= d) }; });
+  return out;
+}
