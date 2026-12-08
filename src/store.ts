@@ -18,7 +18,7 @@ export interface Store {
   txs(): Promise<Tx[]>; addTxs(t: Tx[]): Promise<number>; deleteTxs(keys: string[]): Promise<void>; updateTx(key: string, patch: Partial<Tx>): Promise<void>;
   valuations(accountId: number): Promise<Valuation[]>; setValuations(accountId: number, v: Valuation[]): Promise<void>;
   settings(): Promise<Settings>; saveSettings(s: Settings): Promise<void>;
-  snapshot(): Promise<Snapshot>; merge(s: Snapshot): Promise<void>;
+  snapshot(): Promise<Snapshot>; merge(s: Snapshot): Promise<void>; replaceAll(s: Snapshot): Promise<void>;
 }
 
 const req = <T,>(r: IDBRequest<T>) => new Promise<T>((ok, ko) => { r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
@@ -73,6 +73,19 @@ export async function openStore(name = "finanzas"): Promise<Store> {
       for (const k of keys) del[k] = (await req(os("del").get(k))) as number;
       const raw = (await req(os("kv").get("settings"))) as Settings | undefined;
       return { v: 1, accounts: accs, txs: await self.txs(), vals, settings: raw ?? null, del };
+    },
+
+    /** Sustituye TODO lo que hay en este dispositivo por la copia (sirve para deshacer borrados). */
+    async replaceAll(s) {
+      const t = db.transaction(["accounts", "tx", "val", "kv", "del"], "readwrite"), u = now();
+      for (const n of ["accounts", "tx", "val", "kv", "del"]) t.objectStore(n).clear();
+      for (const a of s.accounts) t.objectStore("accounts").put({ ...a, u });
+      for (const x of s.txs) t.objectStore("tx").put({ ...x, u });
+      const byAcc = new Map<number, Valuation[]>();
+      for (const v of s.vals) (byAcc.get(v.acc) ?? byAcc.set(v.acc, []).get(v.acc)!).push({ date: v.date, value: v.value, u });
+      for (const [a, list] of byAcc) t.objectStore("val").put(list.sort((x, y) => x.date.localeCompare(y.date)), a);
+      if (s.settings) t.objectStore("kv").put({ ...s.settings, u }, "settings");
+      await done(t);
     },
 
     /** Fusión registro a registro: gana la modificación más reciente; un borrado más reciente que el registro lo elimina. */

@@ -4,7 +4,7 @@ import { parseBankFile } from "./read";
 import { norm } from "./text";
 import { toTxs, monthSummary, accountMonthReport, balanceOf, eur } from "./model";
 import { CATEGORIES } from "./defaults";
-import { syncNow, exportEncrypted, importEncrypted } from "./sync";
+import { syncNow, exportEncrypted, importEncrypted, restoreReplace, restoreReplaceFrom } from "./sync";
 import { hashPin } from "./crypto";
 import { driveProvider, googleToken } from "./drive";
 import { bonusPlan, evalBonuses, neededBalances, tierInterest, transferPlan, BONUS_KINDS, BONUS_SHORT, IRPF, nfmt, type Item } from "./bonus";
@@ -342,6 +342,9 @@ function Ajustes({ st, cfg, reload, close }: Ctx) {
     <div className="cap">Genera un archivo cifrado y guárdalo donde quieras, por ejemplo en iCloud Drive. Sirve también para pasar tus datos a otro móvil.</div>
     <button className="pri" onClick={() => run(async () => { needPass(); await saveFile(`finanzas-${today()}.finanzas`, await exportEncrypted(st, pass)); return "Copia creada."; })}>Guardar copia cifrada</button>
     <input type="file" onChange={e => { const f = e.target.files?.[0]; if (f) run(async () => { needPass(); await importEncrypted(st, await f.text(), pass); await reload(); return "Copia restaurada y fusionada con tus datos."; }); }} />
+    <div className="warn"><b>¿Has borrado algo sin querer?</b> «Restaurar» de arriba solo añade y no puede deshacer borrados. Esta otra opción <b>sustituye todo lo que hay en este dispositivo</b> por el contenido de la copia:
+      <input type="file" onChange={e => { const f = e.target.files?.[0]; if (f) run(async () => { needPass(); if (!window.confirm("Se reemplazará TODO lo de este dispositivo por el contenido del archivo. ¿Continuar?")) return "Cancelado."; await restoreReplace(st, await f.text(), pass); await reload(); return "Restaurado: ahora tienes exactamente lo que había en la copia."; }); }} />
+      {cfg.mode === "drive" && <button className="pri" onClick={() => run(async () => { needPass(); if (!cid.trim()) throw new Error("Falta el ID de cliente de Google."); if (!window.confirm("Se reemplazará TODO lo de este dispositivo por la copia de Google Drive. ¿Continuar?")) return "Cancelado."; await restoreReplaceFrom(st, driveProvider(await googleToken(cid.trim())), pass); await reload(); return "Restaurado desde Google Drive."; })}>Reemplazar todo con la copia de Google Drive</button>}</div>
     {msg && <p>{msg}</p>}
 
     <h3>Bloqueo de la app</h3>
