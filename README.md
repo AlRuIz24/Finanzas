@@ -13,4 +13,5 @@ pagos de tarjeta, inversión (mínimo entre invertido y valor), datos locales, c
 
 ## Pendiente
 Biometría y cifrado en reposo con SQLCipher (requieren Capacitor), iCloud automático (requiere plugin nativo y cuenta Apple Developer),
-bonificaciones/optimizador/tramos de interés y publicación en Play Store.
+publicación en Play Store. Ya incluido: bonificaciones, tramos de interés y optimizador de saldos/traspasos.
+Guía de Google: GUIA-GOOGLE.md
