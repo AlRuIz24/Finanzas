@@ -128,3 +128,23 @@ export function investSummary(vals: Valuation[], flows: Flow[]) {
   out.serie = dates.map(d => { if (byDate.has(d)) cur = byDate.get(d)!; return { fecha: d, Valor: cur, Aportado: sum(x => x.date <= d) }; });
   return out;
 }
+
+// ── Traspasos entre mis cuentas ──
+/** Empareja una salida y una entrada del mismo importe en cuentas distintas (≤ 3 días) aún «Sin categoría».
+ *  Devuelve las categorías a aplicar ({clave: categoría}). */
+export function detectTransfers(accs: Account[], txs: Tx[], windowDays = 3): Record<string, string> {
+  const SIN = "Sin categoría", internas = ["Transferencia interna", "Inversión (aportación)"], kind = new Map(accs.map(a => [a.id, a.kind]));
+  const pool = txs.filter(t => t.category === SIN || internas.includes(t.category)).slice().sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
+  const used = new Set<string>(), out: Record<string, string> = {}, cat = new Map(pool.map(t => [t.key, t.category]));
+  const day = (d: string) => Date.parse(d) / 86400000;
+  for (const o of pool.filter(t => t.category === SIN)) {
+    if (used.has(o.key)) continue;
+    const cand = pool.filter(p => p.accountId !== o.accountId && !used.has(p.key) && Math.abs(p.amount + o.amount) < 0.005 && Math.abs(day(p.date) - day(o.date)) <= windowDays)
+      .map(p => ({ p, dist: Math.abs(day(p.date) - day(o.date)) })).sort((a, b) => a.dist - b.dist);
+    if (!cand.length) continue;
+    const i = cand[0].p; used.add(o.key); used.add(i.key);
+    const ic = cat.get(i.key)!, c = ic !== SIN ? ic : (kind.get(o.accountId) === "inversion" || kind.get(i.accountId) === "inversion" ? "Inversión (aportación)" : "Transferencia interna");
+    out[o.key] = c; if (ic === SIN) out[i.key] = c;
+  }
+  return out;
+}

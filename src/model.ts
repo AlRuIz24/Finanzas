@@ -23,10 +23,55 @@ export async function toTxs(acc: Account, items: Mov[], owners: string[]): Promi
 
 const kindOf = Object.fromEntries(CATEGORIES);
 export const monthOf = (d: string) => d.slice(0, 7);
+export type Tipo = "gasto" | "ingreso" | "excluida";
 
-/** Gasto del mes: suma de importes negativos de categorías de gasto (las "excluida" no cuentan). */
-export function monthSpend(txs: Tx[], ym: string) {
-  return Math.abs(txs.filter(t => monthOf(t.date) === ym && t.amount < 0 && (kindOf[t.category] ?? "gasto") === "gasto").reduce((a, t) => a + t.amount, 0));
+/** Tipo de un movimiento (port de classify): los positivos sin categoría son ingresos, salvo en tarjetas; las inversiones no cuentan. */
+export function tipoOf(t: Tx, kind: Account["kind"] | undefined, kinds: Record<string, string> = kindOf): Tipo {
+  if (kind === "inversion") return "excluida";
+  const k = kinds[t.category];
+  if (k && t.category !== "Sin categoría") return k as Tipo;
+  if (t.amount > 0) return kind === "tarjeta" ? "excluida" : "ingreso";
+  return "gasto";
+}
+
+/** Resumen del mes: gasto NETO (un Bizum recibido o una devolución con categoría de gasto resta de esa categoría). */
+export function monthSummary(txs: Tx[], accs: Account[], ym: string, kinds: Record<string, string> = kindOf) {
+  const kind = new Map(accs.map(a => [a.id, a.kind])); let ingresos = 0; const porCat: Record<string, number> = {};
+  for (const t of txs) { if (monthOf(t.date) !== ym) continue; const tp = tipoOf(t, kind.get(t.accountId), kinds);
+    if (tp === "ingreso") ingresos += t.amount; else if (tp === "gasto") porCat[t.category] = (porCat[t.category] ?? 0) - t.amount; }
+  const gasto = Object.values(porCat).reduce((a, b) => a + b, 0);
+  return { ingresos, gasto, ahorro: ingresos - gasto, porCategoria: Object.entries(porCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]) as [string, number][] };
+}
+export const monthSpend = (txs: Tx[], ym: string, accs: Account[] = []) => monthSummary(txs, accs, ym).gasto;
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const addDays = (s: string, n: number) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+const diffDays = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+
+/** Periodo del saldo medio: mes natural o del día N al N-1 del mes siguiente (p. ej. Bankinter). */
+export function periodBounds(startDay: number | undefined, ym: string): [string, string] {
+  const [y, m] = ym.split("-").map(Number), d = startDay && startDay > 1 ? startDay : 1;
+  if (d <= 1) return [`${ym}-01`, iso(new Date(Date.UTC(y, m, 0)))];
+  const a = addDays(`${ym}-01`, d - 1), dt = new Date(a + "T00:00:00Z"); dt.setUTCMonth(dt.getUTCMonth() + 1);
+  return [a, addDays(iso(dt), -1)];
+}
+
+/** Saldo al final de cada día entre first y last (ancla = saldo conocido del extracto). */
+export function dailyBalance(a: Account, txs: Tx[], first: string, last: string): number[] {
+  const mine = txs.filter(t => t.accountId === a.id).sort((x, y) => x.date.localeCompare(y.date));
+  const cumAt = (d: string) => mine.filter(t => t.date <= d).reduce((s, t) => s + t.amount, 0);
+  const offset = a.anchorDate !== undefined ? (a.anchorBalance ?? 0) - cumAt(a.anchorDate) : 0;
+  const out: number[] = []; let i = 0, cum = 0;
+  for (; i < mine.length && mine[i].date < first; i++) cum += mine[i].amount;
+  for (let d = first, n = diffDays(first, last); n >= 0; n--, d = addDays(d, 1)) { while (i < mine.length && mine[i].date <= d) cum += mine[i++].amount; out.push(cum + offset); }
+  return out;
+}
+
+/** Saldo medio del periodo (días futuros = saldo actual mantenido) y saldo a la fecha de hoy/cierre. */
+export function accountMonthReport(a: Account, txs: Tx[], ym: string, today = iso(new Date())) {
+  const [first, last] = periodBounds(a.avgStartDay, ym), end = today < first ? first : today > last ? last : today;
+  const bal = dailyBalance(a, txs, first, last);
+  return { saldoHoy: bal[diffDays(first, end)], mediaProyectada: bal.reduce((s, x) => s + x, 0) / bal.length, desde: first, hasta: last };
 }
 
 /** Saldo = saldo conocido en el extracto + movimientos posteriores; sin saldo conocido, suma desde el primer movimiento. */
