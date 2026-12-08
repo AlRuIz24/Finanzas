@@ -71,7 +71,9 @@ export function dailyBalance(a: Account, txs: Tx[], first: string, last: string)
 export function accountMonthReport(a: Account, txs: Tx[], ym: string, today = iso(new Date())) {
   const [first, last] = periodBounds(a.avgStartDay, ym), end = today < first ? first : today > last ? last : today;
   const bal = dailyBalance(a, txs, first, last);
-  return { saldoHoy: bal[diffDays(first, end)], mediaProyectada: bal.reduce((s, x) => s + x, 0) / bal.length, desde: first, hasta: last };
+  const k = diffDays(first, end), el = bal.slice(0, k + 1);
+  return { saldoHoy: bal[k], mediaProyectada: bal.reduce((s, x) => s + x, 0) / bal.length, mediaActual: el.reduce((s, x) => s + x, 0) / el.length,
+    diasRestantes: diffDays(end, last), desde: first, hasta: last };
 }
 
 /** Saldo = saldo conocido en el extracto + movimientos posteriores; sin saldo conocido, suma desde el primer movimiento. */

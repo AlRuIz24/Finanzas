@@ -1,6 +1,9 @@
 // Almacenamiento local en el propio dispositivo (IndexedDB). Cada registro lleva `u` (última modificación) y los borrados
 // dejan una lápida: así dos dispositivos se pueden fusionar registro a registro sin perder datos.
-export interface Account { id: number; name: string; kind: "cuenta" | "tarjeta" | "inversion"; liquid: boolean; anchorDate?: string; anchorBalance?: number; cardCycle?: "natural" | "habil"; cardId?: number; avgStartDay?: number; u?: number }
+export interface Account { id: number; name: string; kind: "cuenta" | "tarjeta" | "inversion"; liquid: boolean; anchorDate?: string; anchorBalance?: number; cardCycle?: "natural" | "habil"; cardId?: number; avgStartDay?: number; tierMode?: "total" | "marginal"; tiers?: Tier[]; bonuses?: Bonus[]; u?: number }
+export interface Tier { minAvg: number; rate: number }
+export type BonusKind = "saldo_medio" | "bizum" | "tarjeta" | "nomina" | "sueldo" | "recibos";
+export interface Bonus { name: string; kind: BonusKind; threshold: number; amount: number; pagas?: number; keywords?: string }
 export interface Valuation { date: string; value: number; u?: number }
 export interface Tx { key: string; accountId: number; date: string; concept: string; amount: number; category: string; u?: number }
 export interface Settings { budget: number; owners: string[]; mode: "local" | "drive"; driveClientId?: string; u?: number }
