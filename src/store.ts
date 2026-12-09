@@ -1,12 +1,13 @@
 // Almacenamiento local en el propio dispositivo (IndexedDB). Cada registro lleva `u` (última modificación) y los borrados
 // dejan una lápida: así dos dispositivos se pueden fusionar registro a registro sin perder datos.
-export interface Account { id: number; name: string; kind: "cuenta" | "tarjeta" | "inversion"; liquid: boolean; anchorDate?: string; anchorBalance?: number; cardCycle?: "natural" | "habil"; cardId?: number; avgStartDay?: number; tierMode?: "total" | "marginal"; tiers?: Tier[]; bonuses?: Bonus[]; u?: number }
+export interface Account { id: number; name: string; kind: "cuenta" | "tarjeta" | "inversion"; liquid: boolean; anchorDate?: string; anchorBalance?: number; cardCycle?: "natural" | "habil"; cardId?: number; avgStartDay?: number; currency?: string; csvMap?: { hdr: number; map: { date: number | null; concept: number[]; amount: number | null; debit: number | null; credit: number | null; balance: number | null }; names: string[] }; tierMode?: "total" | "marginal"; tiers?: Tier[]; bonuses?: Bonus[]; u?: number }
+import type { Rates } from "./fx";
 export interface Tier { minAvg: number; rate: number }
 export type BonusKind = "saldo_medio" | "bizum" | "tarjeta" | "nomina" | "sueldo" | "recibos";
 export interface Bonus { name: string; kind: BonusKind; threshold: number; amount: number; pagas?: number; keywords?: string }
 export interface Valuation { date: string; value: number; u?: number }
 export interface Tx { key: string; accountId: number; date: string; concept: string; amount: number; category: string; u?: number }
-export interface Settings { budget: number; owners: string[]; mode: "local" | "drive"; driveClientId?: string; u?: number }
+export interface Settings { budget: number; owners: string[]; mode: "local" | "drive"; driveClientId?: string; baseCurrency?: string; viewCurrency?: string; fx?: Record<string, number>; u?: number }
 export const DEFAULT_SETTINGS: Settings = { budget: 1727.6, owners: [], mode: "local" };
 
 /** Contenido completo para copias y sincronización. */
@@ -17,6 +18,7 @@ export interface Store {
   deleteAccount(id: number): Promise<void>;
   txs(): Promise<Tx[]>; addTxs(t: Tx[]): Promise<number>; deleteTxs(keys: string[]): Promise<void>; updateTx(key: string, patch: Partial<Tx>): Promise<void>;
   valuations(accountId: number): Promise<Valuation[]>; setValuations(accountId: number, v: Valuation[]): Promise<void>;
+  rates(): Promise<Rates>; saveRates(r: Rates): Promise<void>;
   settings(): Promise<Settings>; saveSettings(s: Settings): Promise<void>;
   snapshot(): Promise<Snapshot>; merge(s: Snapshot): Promise<void>; replaceAll(s: Snapshot): Promise<void>;
 }
@@ -63,6 +65,8 @@ export async function openStore(name = "finanzas"): Promise<Store> {
       for (const o of old) if (!keep.has(o.date)) await tomb(`val:${id}|${o.date}`);
       const stamped = v.map(x => { const o = old.find(y => y.date === x.date); return o && o.value === x.value ? o : { date: x.date, value: x.value, u: now() }; });
       await req(os("val", true).put(stamped.sort((a, b) => a.date.localeCompare(b.date)), id)); },
+    async rates() { return ((await req(os("kv").get("rates"))) as Rates | undefined) ?? { series: {} }; },
+    async saveRates(r) { await req(os("kv", true).put(r, "rates")); },
     async settings() { return { ...DEFAULT_SETTINGS, ...((await req(os("kv").get("settings"))) ?? {}) }; },
     async saveSettings(s) { await req(os("kv", true).put({ ...s, u: now() }, "settings")); },
 
@@ -77,8 +81,10 @@ export async function openStore(name = "finanzas"): Promise<Store> {
 
     /** Sustituye TODO lo que hay en este dispositivo por la copia (sirve para deshacer borrados). */
     async replaceAll(s) {
+      const keepRates = await req(db.transaction("kv").objectStore("kv").get("rates"));
       const t = db.transaction(["accounts", "tx", "val", "kv", "del"], "readwrite"), u = now();
       for (const n of ["accounts", "tx", "val", "kv", "del"]) t.objectStore(n).clear();
+      if (keepRates) t.objectStore("kv").put(keepRates, "rates");
       for (const a of s.accounts) t.objectStore("accounts").put({ ...a, u });
       for (const x of s.txs) t.objectStore("tx").put({ ...x, u });
       const byAcc = new Map<number, Valuation[]>();

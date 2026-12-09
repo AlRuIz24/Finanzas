@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { openStore, DEFAULT_SETTINGS, type Store, type Account, type Tx, type Settings, type Valuation, type Bonus, type Tier, type BonusKind } from "./store";
-import { parseBankFile } from "./read";
+import { readTable, mapRows, lastBalance, headerOf, resolveMap, type Row, type ColMap, type SavedMap } from "./read";
+import { autoCategory } from "./categorize";
+import { RULES } from "./defaults";
 import { norm } from "./text";
-import { toTxs, monthSummary, accountMonthReport, balanceOf, eur } from "./model";
+import { toTxs, monthSummary, accountMonthReport, balanceOf, eur, eur as eurM, curOf, toView } from "./model";
+import { Fx, CURRENCIES, fetchRates, isCode, type Rates } from "./fx";
 import { CATEGORIES } from "./defaults";
 import { syncNow, exportEncrypted, importEncrypted, restoreReplace, restoreReplaceFrom } from "./sync";
 import { hashPin } from "./crypto";
 import { driveProvider, googleToken } from "./drive";
 import { bonusPlan, evalBonuses, neededBalances, tierInterest, transferPlan, BONUS_KINDS, BONUS_SHORT, IRPF, nfmt, type Item } from "./bonus";
-import { cardCycleTotal, cardMirrors, detectTransfers, investBalance, investSummary } from "./finance";
+import { cardCycleTotal, cardMirrors, detectTransfers, investBalance, investSummary, similarExisting } from "./finance";
 
 type Vista = "resumen" | "inversion" | "movimientos";
 type Modal = null | "importar" | "cuentas" | "ajustes";
@@ -16,13 +19,20 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export default function App() {
   const [st, setSt] = useState<Store>(); const [accs, setAccs] = useState<Account[]>([]); const [txs, setTxs] = useState<Tx[]>([]);
-  const [cfg, setCfg] = useState<Settings>(DEFAULT_SETTINGS); const [vista, setVista] = useState<Vista>("resumen"); const [modal, setModal] = useState<Modal>(null);
-  const reload = async (s = st!) => { setAccs(await s.accounts()); setTxs(await s.txs()); setCfg(await s.settings()); };
+  const [rates, setRates] = useState<Rates>({ series: {} }); const [cfg, setCfg] = useState<Settings>(DEFAULT_SETTINGS); const [vista, setVista] = useState<Vista>("resumen"); const [modal, setModal] = useState<Modal>(null);
+  const reload = async (s = st!) => { setAccs(await s.accounts()); setTxs(await s.txs()); setCfg(await s.settings()); setRates(await s.rates()); };
+  const fx = useMemo(() => new Fx(rates, cfg.fx ?? {}), [rates, cfg.fx]);
+  // Cambios del BCE: se bajan una vez al día si hay alguna moneda distinta del euro (sin conexión se usan los ya guardados).
+  const curs = useMemo(() => [...new Set([...accs.map(curOf), cfg.baseCurrency || "EUR", cfg.viewCurrency || "EUR"])].filter(c => c !== "EUR"), [accs, cfg.baseCurrency, cfg.viewCurrency]);
+  useEffect(() => { if (!st || !curs.length || !navigator.onLine) return;
+    const miss = curs.filter(c => !rates.series[c]); if (rates.fetched === today() && !miss.length) return;
+    const first = txs.map(t => t.date).sort()[0] ?? today(), d = new Date(first + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 7);
+    fetchRates(curs, d.toISOString().slice(0, 10), rates).then(async r => { await st.saveRates(r.rates); setRates(r.rates); }).catch(() => {}); }, [st, curs.join(), txs.length, rates.fetched]);
   useEffect(() => { openStore().then(async s => { setSt(s); await reload(s); }); }, []);
   const [unlocked, setUnlocked] = useState(!getPin());
   if (!unlocked) return <Lock onOk={() => setUnlocked(true)} />;
   if (!st) return <div className="app">Cargando…</div>;
-  const ctx = { st, accs, txs, cfg, reload, close: () => setModal(null) };
+  const ctx = { st, accs, txs, cfg, fx, reload, close: () => setModal(null) };
   const T: [Vista, string][] = [["resumen", "Resumen"], ["inversion", "Inversión"], ["movimientos", "Movimientos"]];
   return <div className="app">
     <div className="top"><h1>💶 Finanzas</h1><div className="icons">
@@ -38,7 +48,7 @@ export default function App() {
       {modal === "importar" && <Importar {...ctx} />}{modal === "cuentas" && <Cuentas {...ctx} />}{modal === "ajustes" && <Ajustes {...ctx} />}</div></div>}
   </div>;
 }
-type Ctx = { st: Store; accs: Account[]; txs: Tx[]; cfg: Settings; reload: () => Promise<void>; close: () => void };
+type Ctx = { st: Store; accs: Account[]; txs: Tx[]; cfg: Settings; fx: Fx; reload: () => Promise<void>; close: () => void };
 
 const pct = (n: number | null) => (n === null ? "" : n.toFixed(2).replace(".", ",") + " %");
 
@@ -50,66 +60,79 @@ function useVals(st: Store, accs: Account[], tick = 0) {
 
 const semaforo = (p: number) => (p < 75 ? "🟢 Vas bien" : p <= 100 ? "🟠 Cuidado, te acercas al límite" : "🔴 Te has pasado del límite");
 
+function CurInput({ value, onChange, w = 80 }: { value: string; onChange: (c: string) => void; w?: number }) {
+  return <><input list="monedas" style={{ width: w, textTransform: "uppercase" }} maxLength={3} value={value} onChange={e => onChange(e.target.value.toUpperCase())} />
+    <datalist id="monedas">{CURRENCIES.map(c => <option key={c} value={c} />)}</datalist></>;
+}
+
 function Metric({ label, value, cap, help }: { label: string; value: string; cap?: string; help?: string }) {
   return <div className="box"><div className="lab" title={help}>{label}{help ? " ⓘ" : ""}</div><div className="val">{value}</div>{cap && <div className="cap" style={{ marginTop: 6 }}>{cap}</div>}</div>;
 }
 
-function Resumen({ st, accs, txs, cfg }: Ctx) {
+function Resumen({ st, accs, txs, cfg, fx, reload }: Ctx) {
   const vals = useVals(st, accs);
   const hoy = today(), months = [...new Set([...txs.map(t => t.date.slice(0, 7)), hoy.slice(0, 7)])].sort().reverse();
   const withData = [...new Set(txs.map(t => t.date.slice(0, 7)))].sort().reverse();
   const [ym, setYm] = useState(withData[0] ?? months[0]); const [sub, setSub] = useState<"cuentas" | "ganar" | "gastos">("cuentas");
   const [y, m] = ym.split("-").map(Number), dim = new Date(y, m, 0).getDate(), isNow = ym === hoy.slice(0, 7);
-  const fin = `${ym}-${String(dim).padStart(2, "0")}`, S = monthSummary(txs, accs, ym);
-  const gasto = S.gasto, pc = cfg.budget ? gasto / cfg.budget * 100 : 0, quedan = cfg.budget - gasto;
+  const fin = `${ym}-${String(dim).padStart(2, "0")}`;
+  const base = cfg.baseCurrency || "EUR", V = cfg.viewCurrency || base, at = fin < hoy ? fin : hoy, cv = (x: number, from: string) => fx.conv(x, from, V, at) ?? x;
+  const S = monthSummary(toView(txs, accs, V, fx), accs, ym), budget = cv(cfg.budget, base);
+  const gasto = S.gasto, pc = budget ? gasto / budget * 100 : 0, quedan = budget - gasto;
+  const usadas = [...new Set([V, ...accs.map(curOf)])], sinCambio = usadas.filter(c => !fx.has(c));
   const dias = dim - +hoy.slice(8) + 1;
   type Line = { a: Account; saldo: number | null; lines: string[]; gan?: number };
   const rows: Line[] = accs.map(a => {
     const mine = txs.filter(t => t.accountId === a.id);
     if (a.kind === "inversion") {
       const v = vals[a.id] ?? [], [saldo, inv, valor] = investBalance(v, mine, fin);
-      return { a, saldo: mine.length || v.length ? saldo : null, lines: [`Invertido: **${eur(inv)}**` + (valor !== null ? ` · Valor actual: **${eur(valor)}**` : ""), valor !== null ? "Cuenta el menor de los dos." : "Sin valoraciones: cuenta lo invertido."] };
+      return { a, saldo: mine.length || v.length ? saldo : null, lines: [`Invertido: **${eur(inv, curOf(a))}**` + (valor !== null ? ` · Valor actual: **${eur(valor, curOf(a))}**` : ""), valor !== null ? "Cuenta el menor de los dos." : "Sin valoraciones: cuenta lo invertido."] };
     }
     if (a.kind === "tarjeta") { const c = cardCycleTotal(a, txs, ym); return { a, saldo: mine.length ? c.total : null, lines: [`Compras del ciclo de ${ym}: ${c.desde} → ${c.hasta}`] }; }
     if (!mine.length && a.anchorDate === undefined) return { a, saldo: null, lines: ["No hay datos"] };
-    const R = accountMonthReport(a, txs, ym, hoy), lines = [`Saldo medio del mes: **${eur(R.mediaProyectada)}**`];
+    const R = accountMonthReport(a, txs, ym, hoy), lines = [`Saldo medio del mes: **${eur(R.mediaProyectada, curOf(a))}**`];
     if (a.anchorDate === undefined) lines.push(`ℹ️ Sin saldo conocido: calculado sumando los movimientos desde el ${mine.map(t => t.date).sort()[0]}.`);
     return { a, saldo: R.saldoHoy, lines };
   });
-  const interes = accs.filter(a => a.kind === "cuenta" && a.tiers?.length).reduce((t, a) => { const R = accountMonthReport(a, txs, ym, hoy), dim2 = Math.round((Date.parse(R.hasta) - Date.parse(R.desde)) / 86400000) + 1; return t + tierInterest(R.mediaProyectada, a.tiers!, a.tierMode, dim2)[0] * (1 - IRPF); }, 0);
+  const interes = accs.filter(a => a.kind === "cuenta" && a.tiers?.length).reduce((t, a) => { const R = accountMonthReport(a, txs, ym, hoy), dim2 = Math.round((Date.parse(R.hasta) - Date.parse(R.desde)) / 86400000) + 1; return t + cv(tierInterest(R.mediaProyectada, a.tiers!, a.tierMode, dim2)[0] * (1 - IRPF), curOf(a)); }, 0);
   const counted = rows.filter(r => r.saldo !== null);
-  const liquido = counted.filter(r => r.a.liquid || r.a.kind === "tarjeta").reduce((s, r) => s + (r.saldo as number), 0);
-  const total = counted.reduce((s, r) => s + (r.saldo as number), 0), noLiq = counted.filter(r => !r.a.liquid && r.a.kind !== "tarjeta");
+  const liquido = counted.filter(r => r.a.liquid || r.a.kind === "tarjeta").reduce((s, r) => s + cv(r.saldo as number, curOf(r.a)), 0);
+  const total = counted.reduce((s, r) => s + cv(r.saldo as number, curOf(r.a)), 0), noLiq = counted.filter(r => !r.a.liquid && r.a.kind !== "tarjeta");
   const bold = (t: string) => t.split("**").map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
   return <>
-    <label className="l">Mes</label><select style={{ maxWidth: 200 }} value={ym} onChange={e => setYm(e.target.value)}>{months.map(x => <option key={x}>{x}</option>)}</select>
+    <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "end" }}>
+      <div><label className="l">Mes</label><select style={{ width: 150 }} value={ym} onChange={e => setYm(e.target.value)}>{months.map(x => <option key={x}>{x}</option>)}</select></div>
+      <div><label className="l">Ver el total en</label><select style={{ width: 110 }} value={V} onChange={async e => { await st.saveSettings({ ...cfg, viewCurrency: e.target.value }); await reload(); }}>
+        {[...new Set([V, base, ...accs.map(curOf), ...CURRENCIES])].map(c => <option key={c}>{c}</option>)}</select></div></div>
+    {sinCambio.length > 0 && <div className="warn" style={{ marginTop: 10 }}>Aún no tengo el cambio de {sinCambio.join(", ")}: hace falta conexión una vez para bajarlo (se guarda), o puedes ponerlo a mano en ⚙️ Ajustes. Mientras tanto esas cuentas se suman sin convertir.</div>}
     <div className="grid g4" style={{ marginTop: 14 }}>
-      <Metric label="💧 Capital líquido" value={eur(liquido)} help="Dinero que puedes sacar cuando quieras: suma de las cuentas marcadas como líquidas (se descuenta lo que debes en tarjetas)." cap={`Ahorrado total: ${eur(total)}` + (noLiq.length ? ` (incluye ${noLiq.map(r => `${r.a.name} ${eur(r.saldo as number)}`).join(", ")})` : "")} />
-      <Metric label="⬇️ Ingresos" value={eur(S.ingresos)} /><Metric label="⬆️ Gasto" value={eur(gasto)} /><Metric label="🏁 Ahorro del mes" value={eur(S.ahorro)} /></div>
-    <div className="box"><b>Límite de gasto de {eur(cfg.budget)}</b> · {semaforo(pc)} · {pc.toFixed(0)} % gastado
+      <Metric label="💧 Capital líquido" value={eur(liquido, V)} help="Dinero que puedes sacar cuando quieras: suma de las cuentas marcadas como líquidas (se descuenta lo que debes en tarjetas)." cap={`Ahorrado total: ${eur(total, V)}` + (noLiq.length ? ` (incluye ${noLiq.map(r => `${r.a.name} ${eur(cv(r.saldo as number, curOf(r.a)), V)}`).join(", ")})` : "")} />
+      <Metric label="⬇️ Ingresos" value={eur(S.ingresos, V)} /><Metric label="⬆️ Gasto" value={eur(gasto, V)} /><Metric label="🏁 Ahorro del mes" value={eur(S.ahorro, V)} /></div>
+    <div className="box"><b>Límite de gasto de {eur(budget, V)}</b> · {semaforo(pc)} · {pc.toFixed(0)} % gastado
       <div className="prog"><i style={{ width: Math.min(100, Math.max(0, pc)) + "%", background: pc > 100 ? "var(--bad)" : pc >= 75 ? "#ffa421" : "var(--blue)" }} /></div>
       <div className="grid g3" style={{ margin: 0 }}>
-        <div><div className="lab">Gastado</div><div className="val">{eur(gasto)}</div></div>
-        <div><div className="lab">{quedan >= 0 ? "Te queda" : "Te has pasado"}</div><div className="val">{eur(Math.abs(quedan))}</div></div>
-        <div><div className="lab">{isNow ? `Puedes gastar al día (${dias} días)` : "Media diaria del mes"}</div><div className="val">{eur(isNow ? Math.max(quedan, 0) / dias : gasto / dim)}</div></div></div></div>
+        <div><div className="lab">Gastado</div><div className="val">{eur(gasto, V)}</div></div>
+        <div><div className="lab">{quedan >= 0 ? "Te queda" : "Te has pasado"}</div><div className="val">{eur(Math.abs(quedan), V)}</div></div>
+        <div><div className="lab">{isNow ? `Puedes gastar al día (${dias} días)` : "Media diaria del mes"}</div><div className="val">{eur(isNow ? Math.max(quedan, 0) / dias : gasto / dim, V)}</div></div></div></div>
     <div className="tabs sub"><button className={sub === "cuentas" ? "on" : ""} onClick={() => setSub("cuentas")}>🏦 Mis cuentas</button><button className={sub === "ganar" ? "on" : ""} onClick={() => setSub("ganar")}>🎯 Qué hacer para ganar más</button><button className={sub === "gastos" ? "on" : ""} onClick={() => setSub("gastos")}>🛒 En qué gasto</button></div>
-    {sub === "ganar" && <Plan accs={accs} txs={txs} />}
+    {sub === "ganar" && <Plan accs={accs.filter(a => curOf(a) === base)} txs={txs} moneda={base} otras={accs.filter(a => curOf(a) !== base).map(a => a.name)} />}
     {sub === "cuentas" && <>
-      <div className="box"><div className="lab">Intereses del mes (netos de IRPF {Math.round(IRPF * 100)} %)</div><div className="val">{eur(interes)}</div></div>
+      <div className="box"><div className="lab">Intereses del mes (netos de IRPF {Math.round(IRPF * 100)} %)</div><div className="val">{eur(interes, V)}</div></div>
       {accs.length === 0 && <div className="info">Empieza creando tus cuentas con 🏦 (arriba) e importa el archivo de cada banco con 📥.</div>}
       <div className="grid g2">{rows.map(({ a, saldo, lines }) => <div className="box" key={a.id}>
         <b>{a.kind === "tarjeta" ? "💳" : a.kind === "inversion" ? "📈" : "🏦"} {a.name}{!a.liquid && a.kind === "cuenta" ? " 🔒" : ""}</b>
-        <div className="val s" style={{ margin: "10px 0 8px" }}>{saldo === null ? "Sin datos" : eur(saldo)}</div>
+        <div className="val s" style={{ margin: "10px 0 8px" }}>{saldo === null ? "Sin datos" : eur(saldo, curOf(a))}</div>
         {lines.map(l => <div key={l}>{bold(l)}</div>)}</div>)}</div>
       <div className="cap">Saldo = al cierre del mes elegido (hoy, si es el mes en curso). Saldo medio = media de los saldos diarios del periodo; en el mes en curso se supone que mantienes el saldo de hoy.</div></>}
     {sub === "gastos" && (S.porCategoria.length === 0 ? <div className="cap">Sin gastos este mes.</div> : <div className="box bars">
       {S.porCategoria.map(([c, v]) => <div className="b" key={c}><span>{c}</span><i style={{ width: (v / S.porCategoria[0][1] * 100) + "%" }} /><span className="amt" style={{ textAlign: "right" }}>{(v / gasto * 100).toFixed(0)} %</span></div>)}
-      {S.porCategoria.map(([c, v]) => <div className="row" key={c}><span>{c}</span><span className="amt">{eur(v)}</span></div>)}</div>)}
+      {S.porCategoria.map(([c, v]) => <div className="row" key={c}><span>{c}</span><span className="amt">{eur(v, V)}</span></div>)}</div>)}
   </>;
 }
 
 
-function Plan({ accs, txs }: { accs: Account[]; txs: Tx[] }) {
+function Plan({ accs, txs, moneda, otras }: { accs: Account[]; txs: Tx[]; moneda: string; otras: string[] }) {
+  const eur = (n: number) => eurM(n, moneda);
   const hoy = today(), ym = hoy.slice(0, 7);
   const cuentas = accs.filter(a => a.kind === "cuenta" && (a.bonuses?.length || a.tiers?.length));
   const rep = Object.fromEntries(cuentas.map(a => [a.name, accountMonthReport(a, txs, ym, hoy)]));
@@ -126,6 +149,7 @@ function Plan({ accs, txs }: { accs: Account[]; txs: Tx[] }) {
   const rows = cuentas.flatMap(a => evalBonuses(a, txs, ym, hoy).map(r => ({ ...r, cuenta: a.name }))), got = rows.reduce((t, r) => t + r.obtenido, 0), posible = rows.reduce((t, r) => t + r.amount, 0);
   const num = (v: string) => parseFloat(v.replace(",", ".")) || 0;
   return <>
+    {otras.length > 0 && <div className="cap" style={{ marginBottom: 8 }}>El plan solo usa tus cuentas en {moneda} (la moneda base). Quedan fuera: {otras.join(", ")}.</div>}
     <div className="box"><b>🎯 Plan de bonificaciones: qué sueldo y qué saldos necesitas</b>
       <div className="grid g2" style={{ margin: "10px 0 0" }}>
         <div><label className="l">Tu sueldo anual (€)</label><input inputMode="decimal" defaultValue={sueldo} onBlur={e => setSueldo(num(e.target.value))} /></div>
@@ -171,6 +195,7 @@ function LineChart({ serie }: { serie: { fecha: string; Valor: number | null; Ap
 }
 
 function InvCard({ a, vals, flows, st, onChange }: { a: Account; vals: Valuation[]; flows: Tx[]; st: Store; onChange: () => void }) {
+  const cu = curOf(a), fmt = (n: number) => eur(n, cu);
   const [open, setOpen] = useState(true), [d, setD] = useState(today()), [v, setV] = useState("");
   const R = investSummary(vals, flows), P = vals.length >= 2 ? vals.slice(1).map((x, i) => { const ap = flows.filter(f => f.category !== "Compra de fondos" && f.date > vals[i].date && f.date <= x.date).reduce((s, f) => s + f.amount, 0); const g = x.value - vals[i].value - ap; return { fecha: x.date, g, r: vals[i].value ? g / vals[i].value * 100 : null }; }) : [];
   return <div className="box" style={{ padding: 0 }}>
@@ -179,21 +204,21 @@ function InvCard({ a, vals, flows, st, onChange }: { a: Account; vals: Valuation
       <div className="box">{R.valor === null ? <div className="info" style={{ margin: 0 }}>Aún no hay ningún valor anotado: no puedo calcular el rendimiento. Anota el valor de hoy más abajo.</div> : <>
         <div><b>Rendimiento desde que se conoce el valor</b> (primera valoración: {R.fecha_v0})</div>
         <div className="grid g3" style={{ margin: "12px 0 0" }}>
-          <div><div className="lab">Valor actual</div><div className="val">{eur(R.valor)}</div><span className="chip n">a {R.fecha_valor}</span></div>
-          <div><div className="lab">Ganancia desde entonces</div>{vals.length >= 2 ? <><div className="val">{eur(R.ganancia_conocida!)}</div><Delta v={R.ganancia_conocida!} p={R.rent_conocida} /></> : <><div className="val">—</div><span className="chip n">anota otro valor</span></>}</div>
-          <div><div className="lab">Ganancia sobre todo lo aportado</div><div className="val">{eur(R.ganancia_total!)}</div><Delta v={R.ganancia_total!} p={R.rent_total} /></div></div>
+          <div><div className="lab">Valor actual</div><div className="val">{fmt(R.valor)}</div><span className="chip n">a {R.fecha_valor}</span></div>
+          <div><div className="lab">Ganancia desde entonces</div>{vals.length >= 2 ? <><div className="val">{fmt(R.ganancia_conocida!)}</div><Delta v={R.ganancia_conocida!} p={R.rent_conocida} /></> : <><div className="val">—</div><span className="chip n">anota otro valor</span></>}</div>
+          <div><div className="lab">Ganancia sobre todo lo aportado</div><div className="val">{fmt(R.ganancia_total!)}</div><Delta v={R.ganancia_total!} p={R.rent_total} /></div></div>
         {R.primera_aport && R.fecha_v0 && R.primera_aport < R.fecha_v0 && <div className="cap" style={{ marginTop: 10 }}>Tienes aportaciones desde el {R.primera_aport}, antes de la primera valoración: de ese tramo no se conoce el rendimiento, pero «ganancia sobre todo lo aportado» sí lo incluye (valor actual − lo aportado).</div>}</>}</div>
-      <div className="box"><b>Aportaciones</b> · {R.n} en total · <b>{eur(R.aportado)}</b> aportado{R.n ? ` · de ${R.primera_aport} a ${R.ultima_aport}` : ""}
+      <div className="box"><b>Aportaciones</b> · {R.n} en total · <b>{fmt(R.aportado)}</b> aportado{R.n ? ` · de ${R.primera_aport} a ${R.ultima_aport}` : ""}
         {R.serie.length > 1 && <LineChart serie={R.serie} />}</div>
       <div className="box"><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 8, alignItems: "end" }}>
         <div><label className="l">Fecha</label><input type="date" value={d} onChange={e => setD(e.target.value)} /></div>
-        <div><label className="l">Valor total hoy (€)</label><input inputMode="decimal" placeholder="0,00" value={v} onChange={e => setV(e.target.value)} /></div>
+        <div><label className="l">Valor total hoy ({cu})</label><input inputMode="decimal" placeholder="0,00" value={v} onChange={e => setV(e.target.value)} /></div>
         <button className="pri" disabled={!(parseFloat(v.replace(",", ".")) >= 0)} onClick={async () => { await st.setValuations(a.id, [...vals.filter(x => x.date !== d), { date: d, value: parseFloat(v.replace(",", ".")) }]); setV(""); onChange(); }}>Anotar</button></div></div>
       {P.length > 0 && <div className="grid g2" style={{ marginBottom: 8 }}>
-        <div><div className="lab">Último periodo</div><div className="val">{eur(P[P.length - 1].g)}</div><Delta v={P[P.length - 1].g} p={P[P.length - 1].r} /></div>
-        <div><div className="lab">Ganancia este mes</div><div className="val">{eur(P.filter(x => x.fecha.startsWith(today().slice(0, 7))).reduce((s, x) => s + x.g, 0))}</div></div></div>}
+        <div><div className="lab">Último periodo</div><div className="val">{fmt(P[P.length - 1].g)}</div><Delta v={P[P.length - 1].g} p={P[P.length - 1].r} /></div>
+        <div><div className="lab">Ganancia este mes</div><div className="val">{fmt(P.filter(x => x.fecha.startsWith(today().slice(0, 7))).reduce((s, x) => s + x.g, 0))}</div></div></div>}
       {vals.length > 0 && <details><summary>Editar o borrar valores anotados ({vals.length})</summary>
-        {vals.map(x => <div className="row" key={x.date}><span>{x.date}</span><span className="amt">{eur(x.value)} <button className="ib" style={{ width: 28, height: 28, fontSize: 12, display: "inline-grid" }} onClick={async () => { await st.setValuations(a.id, vals.filter(y => y.date !== x.date)); onChange(); }}>✕</button></span></div>)}</details>}
+        {vals.map(x => <div className="row" key={x.date}><span>{x.date}</span><span className="amt">{fmt(x.value)} <button className="ib" style={{ width: 28, height: 28, fontSize: 12, display: "inline-grid" }} onClick={async () => { await st.setValuations(a.id, vals.filter(y => y.date !== x.date)); onChange(); }}>✕</button></span></div>)}</details>}
     </div>}</div>;
 }
 
@@ -222,7 +247,7 @@ function TxEditor({ t, accs, st, reload, close }: { t: Tx | null; accs: Account[
 
 function Movs({ accs, txs, st, reload }: Ctx) {
   const [edit, setEdit] = useState<Tx | null | "nuevo">(null);
-  const names = Object.fromEntries(accs.map(a => [a.id, a.name])), months = [...new Set(txs.map(t => t.date.slice(0, 7)))].sort().reverse();
+  const names = Object.fromEntries(accs.map(a => [a.id, a.name])), curs = Object.fromEntries(accs.map(a => [a.id, curOf(a)])), months = [...new Set(txs.map(t => t.date.slice(0, 7)))].sort().reverse();
   const [q, setQ] = useState(""), [n, setN] = useState(50), [mes, setMes] = useState(""), [acc, setAcc] = useState(0);
   const list = useMemo(() => txs.filter(t => (!mes || t.date.startsWith(mes)) && (!acc || t.accountId === acc) && (!q || (t.concept + t.category + names[t.accountId]).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.date.localeCompare(a.date)), [txs, q, mes, acc]);
   if (!accs.length) return <div className="info">Primero crea una cuenta con 🏦 (arriba).</div>;
@@ -234,7 +259,7 @@ function Movs({ accs, txs, st, reload }: Ctx) {
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}><span className="cap">{list.length} movimientos · toca uno para editarlo o eliminarlo</span><button className="pri" onClick={() => setEdit("nuevo")}>＋ Añadir</button></div>
     {edit && <TxEditor t={edit === "nuevo" ? null : edit} accs={accs} st={st} reload={reload} close={() => setEdit(null)} />}
     <div className="box" style={{ padding: "4px 16px" }}>{list.slice(0, n).map(t => <div className="row" key={t.key} style={{ flexDirection: "column", gap: 2, cursor: "pointer" }} onClick={() => setEdit(t)}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{t.concept || "—"}</span><b className="amt" style={{ color: t.amount > 0 ? "var(--green)" : undefined }}>{eur(t.amount)}</b></div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{t.concept || "—"}</span><b className="amt" style={{ color: t.amount > 0 ? "var(--green)" : undefined }}>{eur(t.amount, curs[t.accountId])}</b></div>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }} className="cap"><span>{t.date} · {names[t.accountId]}</span>
         <select style={{ width: "auto", minHeight: 30, padding: "2px 8px", fontSize: ".85rem" }} value={t.category} onClick={e => e.stopPropagation()} onChange={async e => { await st.updateTx(t.key, { category: e.target.value }); await reload(); }}>
           {[...(CATEGORIES.some(([c]) => c === t.category) ? [] : [[t.category]]), ...CATEGORIES].map(([c]) => <option key={c}>{c}</option>)}</select></div></div>)}
@@ -242,24 +267,62 @@ function Movs({ accs, txs, st, reload }: Ctx) {
     {list.length > n && <button className="pri" onClick={() => setN(n + 50)}>Ver más</button>}</>;
 }
 
-function Importar({ st, accs, cfg, reload, close }: Ctx) {
+function Importar({ st, accs, cfg, fx, reload, close }: Ctx) {
   const [aid, setAid] = useState(accs[0]?.id); const [msg, setMsg] = useState("");
-  if (!accs.length) return <p>Primero añade una cuenta con ＋.</p>;
-  return <><h3>Importar archivo</h3><select value={aid} onChange={e => setAid(+e.target.value)}>{accs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-    <input type="file" accept=".csv,.xls,.xlsx" onChange={async e => {
-      const f = e.target.files?.[0]; if (!f) return; setMsg("Leyendo…");
-      try {
-        const p = parseBankFile(new Uint8Array(await f.arrayBuffer())); const a = accs.find(x => x.id === aid)!;
-        if (!p.items.length) return setMsg("No he encontrado movimientos en el archivo.");
-        const acc = { ...a, ...(p.lastBalance ? { anchorDate: p.lastBalance[0], anchorBalance: p.lastBalance[1] } : {}) };
-        await st.saveAccount(acc); const n = await st.addTxs(await toTxs(acc, p.items, cfg.owners)); const all0 = await st.txs(), accs2 = await st.accounts(), det = detectTransfers(accs2, all0);
-        for (const [k, c] of Object.entries(det)) await st.updateTx(k, { category: c });
-        const mir = cardMirrors(accs2, await st.txs()); if (mir.add.length) await st.addTxs(mir.add); if (mir.remove.length) await st.deleteTxs(mir.remove); await reload();
-        setMsg(`${Object.keys(det).length ? Object.keys(det).length + " movimientos marcados como traspaso entre tus cuentas. " : ""}${mir.add.length ? mir.add.length + " pagos de tarjeta sumados. " : ""}${n} movimientos nuevos, ${p.items.length - n} ya estaban.`);
-      } catch (err) { setMsg("No he podido leer el archivo: " + (err as Error).message); }
-    }} /><p>{msg}</p><button className="pri" onClick={close}>Cerrar</button></>;
+  const [rows, setRows] = useState<Row[] | null>(null), [hdr, setHdr] = useState(0), [map, setMap] = useState<ColMap | null>(null);
+  const acc = accs.find(x => x.id === aid), header = rows ? headerOf(rows, hdr) : [];
+  const items = useMemo(() => (rows && map ? mapRows(rows, hdr, map) : []), [rows, hdr, map]);
+  // Posibles duplicados: nuevos que se parecen a otros que ya tienes (mismo importe, otra fecha). Por defecto NO se importan; tú decides.
+  const [pv, setPv] = useState<Tx[]>([]), [dups, setDups] = useState<{ i: number; e: Tx }[]>([]), [yes, setYes] = useState<Set<number>>(new Set());
+  useEffect(() => { let off = false; (async () => {
+    if (!acc || !items.length) { setPv([]); setDups([]); setYes(new Set()); return; }
+    const t = await toTxs(acc, items, cfg.owners), d = similarExisting(t, (await st.txs()).filter(x => x.accountId === acc.id));
+    if (!off) { setPv(t); setDups(d); setYes(new Set()); } })(); return () => { off = true; }; }, [items, aid]);
+  if (!accs.length) return <p>Primero añade una cuenta con 🏦 (arriba).</p>;
+  const skip = new Set(dups.filter(d => !yes.has(d.i)).map(d => d.i));
+  const lab = (i: number | null) => (i === null ? "—" : header[i] || `Columna ${i + 1}`);
+  const Sel = ({ k, title }: { k: "date" | "amount" | "debit" | "credit" | "balance"; title: string }) => <div><label className="l">{title}</label>
+    <select value={map![k] ?? -1} onChange={e => setMap({ ...map!, [k]: +e.target.value < 0 ? null : +e.target.value })}><option value={-1}>—</option>{header.map((_, i) => <option key={i} value={i}>{lab(i)}</option>)}</select></div>;
+  // Columnas recordadas: las de esta cuenta y, si no valen, las de otra cuenta con las mismas columnas.
+  const pick = (r: Row[], h?: number) => { for (const sv of [acc?.csvMap, ...accs.filter(x => x.id !== aid).map(x => x.csvMap)] as (SavedMap | undefined)[]) { if (!sv) continue; const R = resolveMap(r, sv, h); if (R.saved) return R; } return resolveMap(r, undefined, h); };
+  const load = async (f: File) => {
+    setMsg("Leyendo…");
+    try { const r = readTable(new Uint8Array(await f.arrayBuffer())); if (r.length < 2) { setRows(null); return setMsg("El archivo no parece tener movimientos."); }
+      const R = pick(r); setRows(r); setHdr(R.hdr); setMap(R.map); setMsg(""); }
+    catch (err) { setRows(null); setMsg("No he podido leer el archivo: " + (err as Error).message); }
+  };
+  const doImport = async () => {
+    if (!acc || !map) return; const lb = lastBalance(items);
+    const a2 = { ...acc, csvMap: { hdr, map, names: header }, ...(lb ? { anchorDate: lb[0], anchorBalance: lb[1] } : {}) };
+    await st.saveAccount(a2); const n = await st.addTxs(pv.filter((_, i) => !skip.has(i)));
+    const all0 = await st.txs(), accs2 = await st.accounts(), det = detectTransfers(accs2, all0, 3, fx);
+    for (const [k, c] of Object.entries(det)) await st.updateTx(k, { category: c });
+    const mir = cardMirrors(accs2, await st.txs()); if (mir.add.length) await st.addTxs(mir.add); if (mir.remove.length) await st.deleteTxs(mir.remove); await reload();
+    setRows(null); setMap(null); setMsg(`${Object.keys(det).length ? Object.keys(det).length + " movimientos marcados como traspaso entre tus cuentas. " : ""}${mir.add.length ? mir.add.length + " pagos de tarjeta sumados. " : ""}${n} movimientos nuevos, ${items.length - n - skip.size} ya estaban${skip.size ? `, ${skip.size} sin importar por parecer duplicados` : ""}. Recordaré las columnas de esta cuenta.`);
+  };
+  return <><h3>Importar archivo</h3><label className="l">Cuenta</label><select value={aid} onChange={e => { setAid(+e.target.value); setRows(null); setMap(null); }}>{accs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+    <label className="l">Archivo del banco (.csv, .xls o .xlsx)</label><input type="file" accept=".csv,.xls,.xlsx" key={String(rows === null) + aid} onChange={e => { const f = e.target.files?.[0]; if (f) load(f); }} />
+    {rows && map && <>
+      <label className="l">Fila de cabecera</label>
+      <select value={hdr} onChange={e => { const h = +e.target.value; const R = pick(rows, h); setHdr(h); setMap(R.map); }}>
+        <option value={-1}>Sin cabecera (los datos empiezan en la primera fila)</option>{rows.slice(0, 12).map((r, i) => <option key={i} value={i}>Fila {i + 1}: {r.slice(0, 4).join(" | ").slice(0, 60)}</option>)}</select>
+      <div className="grid g2" style={{ margin: 0, gap: 4 }}><Sel k="date" title="Fecha" /><Sel k="amount" title="Importe (con signo)" /><Sel k="debit" title="Cargo (si va aparte)" /><Sel k="credit" title="Abono (si va aparte)" /></div>
+      <Sel k="balance" title="Saldo tras cada movimiento (opcional: así fijo el saldo real)" />
+      <label className="l">Texto del movimiento (se unen todas las columnas que marques)</label>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>{header.map((_, i) => <label key={i} className="cap" style={{ display: "flex", gap: 4, alignItems: "center" }}><input type="checkbox" style={{ width: "auto", minHeight: 0 }} checked={map.concept.includes(i)} onChange={e => setMap({ ...map, concept: e.target.checked ? [...map.concept, i].sort((x, y) => x - y) : map.concept.filter(x => x !== i) })} />{lab(i)}</label>)}</div>
+      {(map.date === null || (map.amount === null && map.debit === null && map.credit === null)) && <div className="warn" style={{ marginTop: 8 }}>No he encontrado sola la columna de fecha o la de importe. Elígelas arriba.</div>}
+      <h3>Vista previa: {items.length} movimientos</h3>
+      <div className="box" style={{ padding: "4px 12px" }}>{items.slice(0, 8).map((m, i) => <div className="row" key={i} style={{ flexDirection: "column", gap: 0 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{m.concept || "—"}</span><b className="amt">{eur(m.amount, curOf(acc))}</b></div>
+        <div className="cap">{m.date} · {autoCategory(m.concept, m.amount, RULES, cfg.owners)}{m.balance !== null ? ` · saldo ${eur(m.balance, curOf(acc))}` : ""}</div></div>)}</div>
+      <div className="cap">Si las fechas o los conceptos no son los que esperabas, cambia aquí las columnas antes de importar.</div>
+      {dups.length > 0 && <div className="warn" style={{ marginTop: 10 }}><b>⚠️ {dups.length} movimientos nuevos se parecen a otros que ya tienes</b> (mismo importe y fecha distinta o concepto distinto). Puede ser el mismo movimiento leído con otra columna de fecha o de texto. Marca solo los que quieras importar igualmente:
+        <div style={{ display: "flex", gap: 8, margin: "6px 0" }}><button className="pri" onClick={() => setYes(new Set(dups.map(d => d.i)))}>Importar todos igual</button><button className="pri" onClick={() => setYes(new Set())}>No importar ninguno</button></div>
+        {dups.map(({ i, e }) => <label key={i} className="row" style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", cursor: "pointer" }}>
+          <input type="checkbox" style={{ width: "auto", minHeight: 0, marginTop: 4 }} checked={yes.has(i)} onChange={ev => { const n = new Set(yes); if (ev.target.checked) n.add(i); else n.delete(i); setYes(n); }} />
+          <span style={{ flex: 1 }}><b>Nuevo:</b> {pv[i]?.date} · {pv[i]?.concept || "—"}<br /><b>Ya tienes:</b> {e.date} · {e.concept || "—"}<br /><b className="amt">{eur(e.amount, curOf(acc))}</b></span></label>)}</div>}
+      <button className="pri red" disabled={!items.length} onClick={doImport}>Importar {items.length - skip.size} movimientos{skip.size ? ` (sin ${skip.size} dudosos)` : ""}</button></>}
+    {msg && <p>{msg}</p>}<button className="pri" onClick={close}>Cerrar</button></>;
 }
-
 
 const num = (v: string) => { const n = parseFloat(v.replace(",", ".")); return Number.isFinite(n) ? n : 0; };
 function CuentaEditor({ a, st, reload }: { a: Account; st: Store; reload: () => Promise<void> }) {
@@ -293,18 +356,20 @@ function AccAdmin({ a, n, st, reload }: { a: Account; n: number; st: Store; relo
 }
 
 function Cuentas({ st, accs, txs, reload }: Ctx) {
-  const [name, setName] = useState(""); const [kind, setKind] = useState<Account["kind"]>("cuenta"); const [cyc, setCyc] = useState<"natural" | "habil">("natural");
+  const [name, setName] = useState(""), [ncur, setNcur] = useState("EUR"); const [kind, setKind] = useState<Account["kind"]>("cuenta"); const [cyc, setCyc] = useState<"natural" | "habil">("natural");
   const cards = accs.filter(a => a.kind === "tarjeta");
   return <><h3>Cuentas</h3>{accs.map(a => <div className="row" key={a.id}><span>{a.name} <span className="cap">({a.kind})</span></span>
     {a.kind === "tarjeta" && <select style={{ width: "auto" }} value={a.cardCycle ?? "natural"} onChange={async e => { await st.saveAccount({ ...a, cardCycle: e.target.value as "natural" | "habil" }); await reload(); }}><option value="natural">Mes natural</option><option value="habil">Penúltimo día hábil</option></select>}
     {a.kind === "cuenta" && cards.length > 0 && <select style={{ width: "auto" }} value={a.cardId ?? -1} onChange={async e => { const v = +e.target.value; await st.saveAccount({ ...a, cardId: v < 0 ? undefined : v }); await reload(); }}><option value={-1}>Tarjeta: auto</option><option value={0}>Sin tarjeta</option>{cards.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
+    <span className="cap">moneda <CurInput value={a.currency || "EUR"} w={64} onChange={async c => { if (c.length === 3 && isCode(c)) { await st.saveAccount({ ...a, currency: c === "EUR" ? undefined : c }); await reload(); } }} /></span>
     <label className="cap"><input type="checkbox" style={{ width: "auto" }} checked={a.liquid} onChange={async e => { await st.saveAccount({ ...a, liquid: e.target.checked }); await reload(); }} /> líquida</label></div>)}
     {accs.filter(a => a.kind === "cuenta").map(a => <div key={"e" + a.id}><b>{a.name}</b><CuentaEditor a={a} st={st} reload={reload} /></div>)}
     <h3>Renombrar o eliminar una cuenta</h3>{accs.map(a => <AccAdmin key={a.id} a={a} n={txs.filter(t => t.accountId === a.id).length} st={st} reload={reload} />)}
     <input placeholder="Nombre (p. ej. BBVA)" value={name} onChange={e => setName(e.target.value)} />
+    <div className="cap">Moneda de la cuenta: <CurInput value={ncur} onChange={setNcur} /></div>
     <select value={kind} onChange={e => setKind(e.target.value as Account["kind"])}><option value="cuenta">Cuenta</option><option value="tarjeta">Tarjeta de crédito</option><option value="inversion">Inversión</option></select>
     {kind === "tarjeta" && <select value={cyc} onChange={e => setCyc(e.target.value as "natural" | "habil")}><option value="natural">Se liquida por mes natural</option><option value="habil">Del penúltimo día hábil al penúltimo día hábil (Santander)</option></select>}
-    <button className="pri" disabled={!name.trim()} onClick={async () => { await st.saveAccount({ name: name.trim(), kind, liquid: kind === "cuenta", ...(kind === "tarjeta" ? { cardCycle: cyc } : {}) }); setName(""); await reload(); }}>Añadir cuenta</button></>;
+    <button className="pri" disabled={!name.trim() || !isCode(ncur)} onClick={async () => { await st.saveAccount({ name: name.trim(), kind, liquid: kind === "cuenta", ...(isCode(ncur) && ncur !== "EUR" ? { currency: ncur } : {}), ...(kind === "tarjeta" ? { cardCycle: cyc } : {}) }); setName(""); setNcur("EUR"); await reload(); }}>Añadir cuenta</button></>;
 }
 
 async function saveFile(name: string, text: string) {
@@ -315,15 +380,29 @@ async function saveFile(name: string, text: string) {
 const PIN_KEY = "finanzas.pin";
 const getPin = () => { try { return JSON.parse(localStorage.getItem(PIN_KEY) ?? "null") as { salt: string; hash: string } | null; } catch { return null; } };
 
-function Ajustes({ st, cfg, reload, close }: Ctx) {
-  const [b, setB] = useState(String(cfg.budget)); const [o, setO] = useState(cfg.owners.join(", "));
+/** Cambios a mano (mandan sobre los automáticos del BCE): unidades de la moneda por 1 EUR. */
+function FxSettings({ st, cfg, fx, reload }: { st: Store; cfg: Settings; fx: Fx; reload: () => Promise<void> }) {
+  const [c, setC] = useState(""), [v, setV] = useState(""), man = Object.entries(cfg.fx ?? {});
+  const save = async (m: Record<string, number>) => { await st.saveSettings({ ...cfg, fx: Object.keys(m).length ? m : undefined }); await reload(); };
+  return <><h3>Tipos de cambio</h3>
+    <div className="cap">Se bajan solos del Banco Central Europeo, día a día, y se usa el de la fecha de cada movimiento. Si una moneda no está ahí o quieres fijar un cambio, ponlo a mano: vale para todas las fechas.</div>
+    {man.map(([k, x]) => <div className="row" key={k}><span>1 EUR = {x} {k}</span><button className="ib" style={{ width: 30, height: 30 }} onClick={() => { const m = { ...(cfg.fx ?? {}) }; delete m[k]; save(m); }}>✕</button></div>)}
+    <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>1 EUR = <input style={{ width: 90 }} inputMode="decimal" placeholder="0,86" value={v} onChange={e => setV(e.target.value)} /> <CurInput value={c} onChange={setC} w={64} />
+      <button className="pri" disabled={!isCode(c) || c === "EUR" || !(num(v) > 0)} onClick={async () => { await save({ ...(cfg.fx ?? {}), [c]: num(v) }); setC(""); setV(""); }}>Fijar</button></div>
+    <div className="cap">{["GBP", "USD", "CHF"].filter(k => fx.has(k) && !(cfg.fx ?? {})[k]).length ? "Cambios automáticos disponibles: " + ["GBP", "USD", "CHF"].filter(k => fx.has(k)).join(", ") + "…" : "Aún no hay cambios automáticos guardados (hace falta conexión una vez)."}</div></>;
+}
+
+function Ajustes({ st, cfg, fx, reload, close }: Ctx) {
+  const [b, setB] = useState(String(cfg.budget)), [bc, setBc] = useState(cfg.baseCurrency || "EUR"); const [o, setO] = useState(cfg.owners.join(", "));
   const [pass, setPass] = useState(""); const [cid, setCid] = useState(cfg.driveClientId ?? ""); const [msg, setMsg] = useState(""); const [pin, setPin] = useState("");
   const run = async (f: () => Promise<string>) => { setMsg("Un momento…"); try { setMsg(await f()); } catch (e) { setMsg("⚠️ " + (e as Error).message); } };
   const needPass = () => { if (pass.length < 8) throw new Error("La contraseña de cifrado debe tener al menos 8 caracteres."); };
-  return <><h3>Ajustes</h3><label className="cap">Límite de gasto mensual (€)</label><input inputMode="decimal" value={b} onChange={e => setB(e.target.value)} />
+  return <><h3>Ajustes</h3><label className="cap">Moneda base (en la que se ve el resumen por defecto y en la que está el límite de gasto)</label><CurInput value={bc} onChange={setBc} />
+    <label className="cap">Límite de gasto mensual ({bc || "EUR"})</label><input inputMode="decimal" value={b} onChange={e => setB(e.target.value)} />
     <label className="cap">Tu nombre en las transferencias (separa varios con coma)</label><input value={o} onChange={e => setO(e.target.value)} />
-    <button className="pri" onClick={async () => { await st.saveSettings({ ...cfg, budget: parseFloat(b.replace(",", ".")) || cfg.budget, owners: o.split(",").map(x => x.trim()).filter(Boolean) }); await reload(); close(); }}>Guardar</button>
+    <button className="pri" onClick={async () => { await st.saveSettings({ ...cfg, ...(isCode(bc) ? { baseCurrency: bc, viewCurrency: cfg.viewCurrency && cfg.baseCurrency === cfg.viewCurrency ? bc : cfg.viewCurrency } : {}), budget: parseFloat(b.replace(",", ".")) || cfg.budget, owners: o.split(",").map(x => x.trim()).filter(Boolean) }); await reload(); close(); }}>Guardar</button>
 
+    <FxSettings st={st} cfg={cfg} fx={fx} reload={reload} />
     <h3>Dónde se guardan tus datos</h3>
     <select value={cfg.mode} onChange={async e => { await st.saveSettings({ ...cfg, mode: e.target.value as Settings["mode"] }); await reload(); }}>
       <option value="local">Solo en este móvil</option><option value="drive">Sincronizar con Google Drive</option></select>

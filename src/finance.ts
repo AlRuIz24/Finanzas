@@ -1,6 +1,7 @@
 // Ciclos de tarjeta, pagos de tarjeta e inversión (port de core.py)
 import { norm } from "./text";
 import type { Account, Tx, Valuation } from "./store";
+import type { Fx } from "./fx";
 
 export type CycleMode = "natural" | "habil";
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -132,19 +133,42 @@ export function investSummary(vals: Valuation[], flows: Flow[]) {
 // ── Traspasos entre mis cuentas ──
 /** Empareja una salida y una entrada del mismo importe en cuentas distintas (≤ 3 días) aún «Sin categoría».
  *  Devuelve las categorías a aplicar ({clave: categoría}). */
-export function detectTransfers(accs: Account[], txs: Tx[], windowDays = 3): Record<string, string> {
+export function detectTransfers(accs: Account[], txs: Tx[], windowDays = 3, fx?: Fx): Record<string, string> {
   const SIN = "Sin categoría", internas = ["Transferencia interna", "Inversión (aportación)"], kind = new Map(accs.map(a => [a.id, a.kind]));
   const pool = txs.filter(t => t.category === SIN || internas.includes(t.category)).slice().sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
   const used = new Set<string>(), out: Record<string, string> = {}, cat = new Map(pool.map(t => [t.key, t.category]));
-  const day = (d: string) => Date.parse(d) / 86400000;
+  const day = (d: string) => Date.parse(d) / 86400000, cur = new Map(accs.map(a => [a.id, a.currency || "EUR"]));
+  // Misma moneda: importes opuestos exactos. Monedas distintas: opuestos al cambio de cada día (±3 % + 0,5 € por comisiones) y hasta 5 días.
+  const gap = (o: Tx, p: Tx): { win: number; diff: number } | null => {
+    const co = cur.get(o.accountId) ?? "EUR", cp = cur.get(p.accountId) ?? "EUR";
+    if (co === cp) return Math.abs(p.amount + o.amount) < 0.005 ? { win: windowDays, diff: 0 } : null;
+    if (!fx) return null;
+    const a = fx.conv(o.amount, co, "EUR", o.date), b = fx.conv(p.amount, cp, "EUR", p.date); if (a === null || b === null) return null;
+    const d = Math.abs(a + b); return d <= 0.03 * Math.max(Math.abs(a), Math.abs(b)) + 0.5 ? { win: Math.max(windowDays, 5), diff: d } : null;
+  };
   for (const o of pool.filter(t => t.category === SIN)) {
     if (used.has(o.key)) continue;
-    const cand = pool.filter(p => p.accountId !== o.accountId && !used.has(p.key) && Math.abs(p.amount + o.amount) < 0.005 && Math.abs(day(p.date) - day(o.date)) <= windowDays)
-      .map(p => ({ p, dist: Math.abs(day(p.date) - day(o.date)) })).sort((a, b) => a.dist - b.dist);
+    const cand = pool.filter(p => p.accountId !== o.accountId && !used.has(p.key) && Math.sign(p.amount) === -Math.sign(o.amount)).map(p => ({ p, g: gap(o, p), dist: Math.abs(day(p.date) - day(o.date)) }))
+      .filter(c => c.g && c.dist <= c.g.win).sort((a, b) => a.dist - b.dist || a.g!.diff - b.g!.diff);
     if (!cand.length) continue;
     const i = cand[0].p; used.add(o.key); used.add(i.key);
     const ic = cat.get(i.key)!, c = ic !== SIN ? ic : (kind.get(o.accountId) === "inversion" || kind.get(i.accountId) === "inversion" ? "Inversión (aportación)" : "Transferencia interna");
     out[o.key] = c; if (ic === SIN) out[i.key] = c;
   }
+  return out;
+}
+
+// ── Avisar de posibles duplicados al importar ──
+/** Movimientos nuevos que se parecen a otros que YA tienes en la misma cuenta: mismo importe y fecha distinta (hasta `days` días)
+ *  o misma fecha con otro concepto. Se ignoran los ya presentes (misma clave) y los que el propio archivo ya explica. */
+export function similarExisting(news: Tx[], existing: Tx[], days = 6): { i: number; e: Tx }[] {
+  const have = new Set(existing.map(t => t.key)), inFile = new Set(news.map(t => t.key)), used = new Set<string>(), out: { i: number; e: Tx }[] = [];
+  const day = (d: string) => Date.parse(d) / 86400000, cents = (n: number) => Math.round(n * 100);
+  news.forEach((n, i) => {
+    if (have.has(n.key)) return;
+    const cand = existing.filter(e => e.accountId === n.accountId && !e.key.startsWith("mirror-") && !inFile.has(e.key) && !used.has(e.key) && cents(e.amount) === cents(n.amount) && Math.abs(day(e.date) - day(n.date)) <= days)
+      .sort((a, b) => Math.abs(day(a.date) - day(n.date)) - Math.abs(day(b.date) - day(n.date)));
+    if (cand.length) { used.add(cand[0].key); out.push({ i, e: cand[0] }); }
+  });
   return out;
 }

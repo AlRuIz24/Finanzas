@@ -84,4 +84,17 @@ export function balanceOf(a: Account, txs: Tx[]): number | null {
   return mine.length ? mine.reduce((s, t) => s + t.amount, 0) : null;
 }
 
-export const eur = (n: number) => n.toLocaleString("es-ES", { style: "currency", currency: "EUR" });
+import { Fx, money } from "./fx";
+export const curOf = (a: Pick<Account, "currency"> | undefined) => a?.currency || "EUR";
+export const eur = (n: number, cur = "EUR") => money(n, cur);
+
+/** Mismos movimientos con el importe pasado a `cur` al cambio de SU día (para sumar cuentas de distintas monedas). Sin cambio conocido, se deja tal cual. */
+export function toView(txs: Tx[], accs: Account[], cur: string, fx: Fx): Tx[] {
+  const m = new Map(accs.map(a => [a.id, curOf(a)]));
+  return txs.map(t => { const c = m.get(t.accountId) ?? "EUR"; if (c === cur) return t; const v = fx.conv(t.amount, c, cur, t.date); return v === null ? t : { ...t, amount: v }; });
+}
+/** Saldo de una cuenta convertido a `cur` al cambio de hoy. */
+export function balanceIn(a: Account, txs: Tx[], cur: string, fx: Fx, today = new Date().toISOString().slice(0, 10)): number | null {
+  const b = balanceOf(a, txs); if (b === null) return null;
+  return fx.conv(b, curOf(a), cur, today);
+}

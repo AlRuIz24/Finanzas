@@ -197,3 +197,18 @@ export function parseBankFile(data: Uint8Array) {
   const items = mapRows(rows, hdr, map);
   return { rows, hdr, header, map, items, lastBalance: lastBalance(items) };
 }
+
+/** Fila de cabecera + nombres de columna para un archivo (como la app anterior). */
+export function headerOf(rows: Row[], hdr: number): string[] {
+  const ncol = Math.max(0, ...rows.slice(0, 50).map(r => r.length));
+  const h = hdr >= 0 ? rows[hdr] : [];
+  return [...h, ...Array(Math.max(0, ncol - h.length)).fill("")];
+}
+export interface SavedMap { hdr: number; map: ColMap; names: string[] }
+/** Cabecera y mapeo de columnas: se reutiliza el guardado de la cuenta solo si el archivo tiene las mismas columnas; si no, se detectan solas. */
+export function resolveMap(rows: Row[], saved?: SavedMap | null, hdrOverride?: number): { hdr: number; header: string[]; map: ColMap; saved: boolean } {
+  const hdr = hdrOverride ?? (saved && saved.hdr >= -1 && saved.hdr < Math.min(12, rows.length) ? saved.hdr : detectHeader(rows));
+  const header = headerOf(rows, hdr); let map: ColMap | null = null;
+  if (saved && saved.hdr === hdr && JSON.stringify(saved.names) === JSON.stringify(header) && mapRows(rows, hdr, saved.map).length > 0) map = { ...saved.map };
+  return { hdr, header, map: map ?? guessMap(header, rows, hdr), saved: !!map };
+}
