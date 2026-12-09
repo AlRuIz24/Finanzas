@@ -12,11 +12,20 @@ export function loadGis(): Promise<void> {
   });
 }
 
-export function googleToken(clientId: string): Promise<string> {
+/** Hace falta que la persona vuelva a dar permiso (el acceso silencioso no es posible). */
+export class NeedAuth extends Error {}
+let cache: { id: string; token: string; exp: number } | null = null;
+
+/** Token de acceso a Drive. `silent`: sin ventanas (para sincronizar sola); si Google no lo concede sin preguntar, lanza NeedAuth. */
+export function googleToken(clientId: string, silent = false): Promise<string> {
+  if (cache && cache.id === clientId && cache.exp > Date.now() + 60000) return Promise.resolve(cache.token);
   return new Promise(async (ok, ko) => {
-    await loadGis();
+    const fail = (m: string) => ko(silent ? new NeedAuth(m) : new Error(m));
+    try { await loadGis(); } catch (e) { return ko(e); }
+    const timer = setTimeout(() => fail("Google no respondió"), silent ? 15000 : 180000);
     window.google.accounts.oauth2.initTokenClient({ client_id: clientId, scope: "https://www.googleapis.com/auth/drive.appdata",
-      callback: (r: any) => (r.access_token ? ok(r.access_token) : ko(new Error(r.error_description || r.error || "Google no dio permiso"))) }).requestAccessToken();
+      callback: (r: any) => { clearTimeout(timer); if (r.access_token) { cache = { id: clientId, token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 }; ok(r.access_token); } else fail(r.error_description || r.error || "Google no dio permiso"); },
+      error_callback: (e: any) => { clearTimeout(timer); fail(e?.message || e?.type || "Google no dio permiso"); } }).requestAccessToken({ prompt: silent ? "none" : "" });
   });
 }
 

@@ -1,4 +1,4 @@
-import { autoCategory } from "./categorize";
+import { autoCategory, type Rule } from "./categorize";
 import { RULES, CATEGORIES } from "./defaults";
 import { norm } from "./text";
 import type { Mov } from "./read";
@@ -10,13 +10,13 @@ async function sha(s: string) {
 }
 
 /** Convierte movimientos leídos en Tx con clave única (misma idea que add_tx de Python: repetidos se numeran). */
-export async function toTxs(acc: Account, items: Mov[], owners: string[]): Promise<Tx[]> {
+export async function toTxs(acc: Account, items: Mov[], owners: string[], rules: Rule[] = RULES): Promise<Tx[]> {
   const seen: Record<string, number> = {}, out: Tx[] = [];
   for (const r of items) {
     const base = `${acc.id}|${r.date}|${r.amount.toFixed(2)}|${norm(r.concept)}`;
     seen[base] = (seen[base] ?? 0) + 1;
     out.push({ key: await sha(`${base}#${seen[base]}`), accountId: acc.id, date: r.date, concept: r.concept, amount: r.amount,
-      category: autoCategory(r.concept, r.amount, RULES, owners) });
+      category: autoCategory(r.concept, r.amount, rules, owners) });
   }
   return out;
 }
@@ -34,11 +34,12 @@ export function tipoOf(t: Tx, kind: Account["kind"] | undefined, kinds: Record<s
   return "gasto";
 }
 
-/** Resumen del mes: gasto NETO (un Bizum recibido o una devolución con categoría de gasto resta de esa categoría). */
-export function monthSummary(txs: Tx[], accs: Account[], ym: string, kinds: Record<string, string> = kindOf) {
+/** Resumen del mes: gasto NETO (un Bizum recibido o una devolución con categoría de gasto resta de esa categoría).
+ *  Con `bruto` solo cuenta lo que pagas: devoluciones y Bizums recibidos no restan. */
+export function monthSummary(txs: Tx[], accs: Account[], ym: string, kinds: Record<string, string> = kindOf, bruto = false) {
   const kind = new Map(accs.map(a => [a.id, a.kind])); let ingresos = 0; const porCat: Record<string, number> = {};
   for (const t of txs) { if (monthOf(t.date) !== ym) continue; const tp = tipoOf(t, kind.get(t.accountId), kinds);
-    if (tp === "ingreso") ingresos += t.amount; else if (tp === "gasto") porCat[t.category] = (porCat[t.category] ?? 0) - t.amount; }
+    if (tp === "ingreso") ingresos += t.amount; else if (tp === "gasto") { if (bruto && t.amount > 0) continue; porCat[t.category] = (porCat[t.category] ?? 0) - t.amount; } }
   const gasto = Object.values(porCat).reduce((a, b) => a + b, 0);
   return { ingresos, gasto, ahorro: ingresos - gasto, porCategoria: Object.entries(porCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]) as [string, number][] };
 }

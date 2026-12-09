@@ -8,18 +8,31 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const utc = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d));
 const parse = (s: string) => { const [y, m, d] = s.split("-").map(Number); return utc(y, m, d); };
 
-/** Días hábiles (lunes a viernes, sin festivos) del mes. */
-function bdays(y: number, m: number): string[] {
+/** Festivos nacionales de España de un año: los fijos y el Viernes Santo (los autonómicos y locales se añaden a mano en Ajustes). */
+export function esFestivos(y: number): string[] {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+    h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, mm = Math.floor((a + 11 * h + 22 * l) / 451),
+    mes = Math.floor((h + l - 7 * mm + 114) / 31), dia = ((h + l - 7 * mm + 114) % 31) + 1;                    // Domingo de Pascua (Gauss/Meeus)
+  const viernesSanto = iso(new Date(Date.UTC(y, mes - 1, dia - 2)));
+  return [`${y}-01-01`, `${y}-01-06`, viernesSanto, `${y}-05-01`, `${y}-08-15`, `${y}-10-12`, `${y}-11-01`, `${y}-12-06`, `${y}-12-08`, `${y}-12-25`].sort();
+}
+/** Conjunto de festivos para los años dados: los nacionales (si `nacionales`) más los que añadas tú. */
+export function holidaySet(years: number[], extra: string[] = [], nacionales = true): Set<string> {
+  return new Set([...(nacionales ? years.flatMap(esFestivos) : []), ...extra]);
+}
+
+/** Días hábiles (lunes a viernes, sin los festivos indicados) del mes. */
+function bdays(y: number, m: number, hol?: ReadonlySet<string>): string[] {
   const out: string[] = []; const n = utc(y, m + 1, 0).getUTCDate();
-  for (let d = 1; d <= n; d++) { const w = utc(y, m, d).getUTCDay(); if (w >= 1 && w <= 5) out.push(iso(utc(y, m, d))); }
+  for (let d = 1; d <= n; d++) { const w = utc(y, m, d).getUTCDay(), s = iso(utc(y, m, d)); if (w >= 1 && w <= 5 && !hol?.has(s)) out.push(s); }
   return out;
 }
 
 /** Ciclo que se liquida en el mes m: [corte anterior, corte de este mes). El día de corte pertenece al ciclo siguiente. */
-export function cycleBounds(mode: CycleMode, y: number, m: number): [string, string] {
+export function cycleBounds(mode: CycleMode, y: number, m: number, hol?: ReadonlySet<string>): [string, string] {
   if (mode === "habil") {
     const [py, pm] = m === 1 ? [y - 1, 12] : [y, m - 1];
-    const a = bdays(py, pm), b = bdays(y, m);
+    const a = bdays(py, pm, hol), b = bdays(y, m, hol);
     return [a[a.length - 2], b[b.length - 2]];
   }
   return [iso(utc(y, m, 1)), iso(utc(y, m + 1, 1))];
@@ -29,21 +42,21 @@ const ym = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}`;
 const addMonths = (y: number, m: number, k: number): [number, number] => { const t = y * 12 + (m - 1) + k; return [Math.floor(t / 12), (t % 12) + 1]; };
 
 /** Ciclo (inicio, fin, 'AAAA-MM' de liquidación) que contiene la fecha d. */
-export function cycleOf(mode: CycleMode, d: string): [string, string, string] {
+export function cycleOf(mode: CycleMode, d: string, hol?: ReadonlySet<string>): [string, string, string] {
   const dt = parse(d), y0 = dt.getUTCFullYear(), m0 = dt.getUTCMonth() + 1;
   for (const off of [0, 1]) {
-    const [y, m] = addMonths(y0, m0, off), [a, b] = cycleBounds(mode, y, m);
+    const [y, m] = addMonths(y0, m0, off), [a, b] = cycleBounds(mode, y, m, hol);
     if (a <= d && d < b) return [a, b, ym(y, m)];
   }
-  const [a, b] = cycleBounds(mode, y0, m0);
+  const [a, b] = cycleBounds(mode, y0, m0, hol);
   return [a, b, ym(y0, m0)];
 }
 
 export interface CycleRow { liquidacion: string; desde: string; hasta: string; compras: number; n: number; abierto: boolean }
-export function cycleTable(txs: { date: string; amount: number }[], mode: CycleMode, n = 6, today = iso(new Date())): CycleRow[] {
-  const cur = cycleOf(mode, today)[2]; let [y, m] = cur.split("-").map(Number); const rows: CycleRow[] = [];
+export function cycleTable(txs: { date: string; amount: number }[], mode: CycleMode, n = 6, today = iso(new Date()), hol?: ReadonlySet<string>): CycleRow[] {
+  const cur = cycleOf(mode, today, hol)[2]; let [y, m] = cur.split("-").map(Number); const rows: CycleRow[] = [];
   for (let k = 0; k < n; k++) {
-    const [a, b] = cycleBounds(mode, y, m);
+    const [a, b] = cycleBounds(mode, y, m, hol);
     const g = txs.filter(t => t.date >= a && t.date < b && t.amount < 0);
     rows.push({ liquidacion: ym(y, m), desde: a, hasta: b, compras: Math.round(Math.abs(g.reduce((s, t) => s + t.amount, 0)) * 100) / 100, n: g.length, abierto: a <= today && today < b });
     [y, m] = addMonths(y, m, -1);
@@ -52,8 +65,8 @@ export function cycleTable(txs: { date: string; amount: number }[], mode: CycleM
 }
 
 /** Compras del ciclo que se liquida en el mes `ymSel` (en negativo, como en la app de Python). */
-export function cardCycleTotal(a: Account, txs: Tx[], ymSel: string): { total: number; desde: string; hasta: string } {
-  const [y, m] = ymSel.split("-").map(Number), [d0, d1] = cycleBounds(a.cardCycle ?? "natural", y, m);
+export function cardCycleTotal(a: Account, txs: Tx[], ymSel: string, hol?: ReadonlySet<string>): { total: number; desde: string; hasta: string } {
+  const [y, m] = ymSel.split("-").map(Number), [d0, d1] = cycleBounds(a.cardCycle ?? "natural", y, m, hol);
   const total = txs.filter(t => t.accountId === a.id && t.date >= d0 && t.date < d1 && t.amount < 0).reduce((s, t) => s + t.amount, 0);
   return { total: Math.round(total * 100) / 100, desde: d0, hasta: d1 };
 }
@@ -171,4 +184,14 @@ export function similarExisting(news: Tx[], existing: Tx[], days = 6): { i: numb
     if (cand.length) { used.add(cand[0].key); out.push({ i, e: cand[0] }); }
   });
   return out;
+}
+
+/** Ganancia entre valoraciones consecutivas: valor nuevo − valor anterior − aportaciones hechas entre medias. */
+export function invPeriods(vals: Valuation[], flows: Flow[]): { fecha: string; g: number; r: number | null }[] {
+  const v = vals.slice().sort((a, b) => a.date.localeCompare(b.date)), fl = flowsOf(flows);
+  return v.slice(1).map((x, i) => { const ap = fl.filter(f => f.date > v[i].date && f.date <= x.date).reduce((s, f) => s + f.amount, 0), g = x.value - v[i].value - ap; return { fecha: x.date, g, r: v[i].value ? g / v[i].value * 100 : null }; });
+}
+/** Ganancia de las valoraciones anotadas dentro del mes `ym` ('AAAA-MM'); null si no hay ninguna (hacen falta al menos dos valoraciones en total). */
+export function invMonthGain(vals: Valuation[], flows: Flow[], ym: string): number | null {
+  const P = invPeriods(vals, flows).filter(p => p.fecha.startsWith(ym)); return P.length ? P.reduce((s, p) => s + p.g, 0) : null;
 }

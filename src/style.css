@@ -38,3 +38,4 @@ h3{margin:18px 0 6px}
 svg.ch{width:100%;height:auto}
 
 .sec{padding:0;margin-bottom:10px}.sec .sh{all:unset;box-sizing:border-box;display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;padding:14px 16px}.sec .sh:focus-visible{outline:2px solid var(--blue);border-radius:8px}.sec .sb{padding:0 16px 16px;border-top:1px solid var(--line,rgba(128,128,128,.25))}
+.top .ib{white-space:nowrap}.top h1{white-space:nowrap}.top .icons{display:flex;gap:8px;flex-wrap:nowrap}
