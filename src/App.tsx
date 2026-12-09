@@ -384,7 +384,7 @@ const getPin = () => { try { return JSON.parse(localStorage.getItem(PIN_KEY) ?? 
 function FxSettings({ st, cfg, fx, reload }: { st: Store; cfg: Settings; fx: Fx; reload: () => Promise<void> }) {
   const [c, setC] = useState(""), [v, setV] = useState(""), man = Object.entries(cfg.fx ?? {});
   const save = async (m: Record<string, number>) => { await st.saveSettings({ ...cfg, fx: Object.keys(m).length ? m : undefined }); await reload(); };
-  return <><h3>Tipos de cambio</h3>
+  return <>
     <div className="cap">Se bajan solos del Banco Central Europeo, día a día, y se usa el de la fecha de cada movimiento. Si una moneda no está ahí o quieres fijar un cambio, ponlo a mano: vale para todas las fechas.</div>
     {man.map(([k, x]) => <div className="row" key={k}><span>1 EUR = {x} {k}</span><button className="ib" style={{ width: 30, height: 30 }} onClick={() => { const m = { ...(cfg.fx ?? {}) }; delete m[k]; save(m); }}>✕</button></div>)}
     <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>1 EUR = <input style={{ width: 90 }} inputMode="decimal" placeholder="0,86" value={v} onChange={e => setV(e.target.value)} /> <CurInput value={c} onChange={setC} w={64} />
@@ -392,45 +392,69 @@ function FxSettings({ st, cfg, fx, reload }: { st: Store; cfg: Settings; fx: Fx;
     <div className="cap">{["GBP", "USD", "CHF"].filter(k => fx.has(k) && !(cfg.fx ?? {})[k]).length ? "Cambios automáticos disponibles: " + ["GBP", "USD", "CHF"].filter(k => fx.has(k)).join(", ") + "…" : "Aún no hay cambios automáticos guardados (hace falta conexión una vez)."}</div></>;
 }
 
-function Ajustes({ st, cfg, fx, reload, close }: Ctx) {
+function Sec({ id, icon, title, sub, open, set, children }: { id: string; icon: string; title: string; sub: string; open: string; set: (v: string) => void; children: React.ReactNode }) {
+  const on = open === id;
+  return <div className="box sec"><button className="sh" aria-expanded={on} onClick={() => set(on ? "" : id)}><span><b>{icon} {title}</b><span className="cap" style={{ display: "block" }}>{sub}</span></span><span>{on ? "⌄" : "›"}</span></button>
+    {on && <div className="sb">{children}</div>}</div>;
+}
+
+function Ajustes({ st, cfg, fx, reload }: Ctx) {
+  const [open, setOpen] = useState("");
   const [b, setB] = useState(String(cfg.budget)), [bc, setBc] = useState(cfg.baseCurrency || "EUR"); const [o, setO] = useState(cfg.owners.join(", "));
-  const [pass, setPass] = useState(""); const [cid, setCid] = useState(cfg.driveClientId ?? ""); const [msg, setMsg] = useState(""); const [pin, setPin] = useState("");
+  const [pass, setPass] = useState(""); const [cid, setCid] = useState(cfg.driveClientId ?? ""); const [msg, setMsg] = useState(""), [msgG, setMsgG] = useState(""), [msgS, setMsgS] = useState(""); const [pin, setPin] = useState("");
   const run = async (f: () => Promise<string>) => { setMsg("Un momento…"); try { setMsg(await f()); } catch (e) { setMsg("⚠️ " + (e as Error).message); } };
   const needPass = () => { if (pass.length < 8) throw new Error("La contraseña de cifrado debe tener al menos 8 caracteres."); };
-  return <><h3>Ajustes</h3><label className="cap">Moneda base (en la que se ve el resumen por defecto y en la que está el límite de gasto)</label><CurInput value={bc} onChange={setBc} />
-    <label className="cap">Límite de gasto mensual ({bc || "EUR"})</label><input inputMode="decimal" value={b} onChange={e => setB(e.target.value)} />
-    <label className="cap">Tu nombre en las transferencias (separa varios con coma)</label><input value={o} onChange={e => setO(e.target.value)} />
-    <button className="pri" onClick={async () => { await st.saveSettings({ ...cfg, ...(isCode(bc) ? { baseCurrency: bc, viewCurrency: cfg.viewCurrency && cfg.baseCurrency === cfg.viewCurrency ? bc : cfg.viewCurrency } : {}), budget: parseFloat(b.replace(",", ".")) || cfg.budget, owners: o.split(",").map(x => x.trim()).filter(Boolean) }); await reload(); close(); }}>Guardar</button>
+  const base = cfg.baseCurrency || "EUR", nFx = Object.keys(cfg.fx ?? {}).length, drive = cfg.mode === "drive";
+  return <><h3 style={{ marginTop: 0 }}>⚙️ Ajustes</h3>
+    <div className="cap" style={{ marginBottom: 10 }}>Toca una sección para abrirla. Las cuentas (nombre, moneda, tarjetas, bonificaciones) están en 🏦.</div>
 
-    <FxSettings st={st} cfg={cfg} fx={fx} reload={reload} />
-    <h3>Dónde se guardan tus datos</h3>
-    <select value={cfg.mode} onChange={async e => { await st.saveSettings({ ...cfg, mode: e.target.value as Settings["mode"] }); await reload(); }}>
-      <option value="local">Solo en este móvil</option><option value="drive">Sincronizar con Google Drive</option></select>
-    {cfg.mode === "local" && <div className="warn">Con “solo en este móvil”, si pierdes el teléfono o desinstalas la app perderás tus datos. Haz copias en archivo (abajo) o activa Google Drive.</div>}
-    <label className="cap">Contraseña de cifrado (la necesitas en cada dispositivo; si la olvidas, nadie puede recuperar la copia)</label>
-    <input type="password" autoComplete="new-password" value={pass} onChange={e => setPass(e.target.value)} />
-    {cfg.mode === "drive" && <>
-      <div className="info">Para usar Google Drive necesitas crear una vez un «ID de cliente» gratis (guía paso a paso en el archivo GUIA-GOOGLE.md). Cuando Google te pida el <b>origen autorizado</b>, escribe exactamente esto:<br /><code style={{ userSelect: "all", wordBreak: "break-all" }}>{location.origin}</code></div>
-      <label className="cap">ID de cliente de Google (termina en .apps.googleusercontent.com)</label>
-      <input value={cid} onChange={e => setCid(e.target.value)} onBlur={async () => { await st.saveSettings({ ...cfg, driveClientId: cid.trim() }); }} placeholder="xxxx.apps.googleusercontent.com" />
-      <button className="pri" onClick={() => run(async () => { needPass(); if (!cid.trim()) throw new Error("Falta el ID de cliente de Google.");
-        const r = await syncNow(st, driveProvider(await googleToken(cid.trim())), pass); await reload(); return r.fusionado ? "Sincronizado con Google Drive (datos de otros dispositivos incluidos)." : "Primera copia subida a Google Drive."; })}>Sincronizar ahora</button>
-      <div className="cap">Tus datos se cifran en este móvil antes de subirlos; Google solo guarda un archivo ilegible en una carpeta privada de la app.</div></>}
+    <Sec id="general" icon="💶" title="General" sub={`Moneda base ${base} · límite de gasto ${eur(cfg.budget, base)}`} open={open} set={setOpen}>
+      <label className="l">Moneda base</label><CurInput value={bc} onChange={setBc} />
+      <div className="cap">Es la moneda en la que se ve el resumen por defecto y en la que escribes el límite de gasto.</div>
+      <label className="l">Límite de gasto mensual ({bc || "EUR"})</label><input inputMode="decimal" value={b} onChange={e => setB(e.target.value)} />
+      <label className="l">Tu nombre en las transferencias (separa varios con coma)</label><input value={o} onChange={e => setO(e.target.value)} />
+      <div className="cap">Sirve para reconocer los Bizum y transferencias entre tú y tú.</div>
+      <button className="pri red" onClick={async () => { await st.saveSettings({ ...cfg, ...(isCode(bc) ? { baseCurrency: bc, viewCurrency: cfg.viewCurrency && cfg.baseCurrency === cfg.viewCurrency ? bc : cfg.viewCurrency } : {}), budget: parseFloat(b.replace(",", ".")) || cfg.budget, owners: o.split(",").map(x => x.trim()).filter(Boolean) }); await reload(); setMsgG("Guardado ✔"); }}>Guardar</button>
+      {msgG && <span style={{ marginLeft: 10 }}>{msgG}</span>}</Sec>
 
-    <h3>Copia en archivo (iCloud Drive, Archivos…)</h3>
-    <div className="cap">Genera un archivo cifrado y guárdalo donde quieras, por ejemplo en iCloud Drive. Sirve también para pasar tus datos a otro móvil.</div>
-    <button className="pri" onClick={() => run(async () => { needPass(); await saveFile(`finanzas-${today()}.finanzas`, await exportEncrypted(st, pass)); return "Copia creada."; })}>Guardar copia cifrada</button>
-    <input type="file" onChange={e => { const f = e.target.files?.[0]; if (f) run(async () => { needPass(); await importEncrypted(st, await f.text(), pass); await reload(); return "Copia restaurada y fusionada con tus datos."; }); }} />
-    <div className="warn"><b>¿Has borrado algo sin querer?</b> «Restaurar» de arriba solo añade y no puede deshacer borrados. Esta otra opción <b>sustituye todo lo que hay en este dispositivo</b> por el contenido de la copia:
-      <input type="file" onChange={e => { const f = e.target.files?.[0]; if (f) run(async () => { needPass(); if (!window.confirm("Se reemplazará TODO lo de este dispositivo por el contenido del archivo. ¿Continuar?")) return "Cancelado."; await restoreReplace(st, await f.text(), pass); await reload(); return "Restaurado: ahora tienes exactamente lo que había en la copia."; }); }} />
-      {cfg.mode === "drive" && <button className="pri" onClick={() => run(async () => { needPass(); if (!cid.trim()) throw new Error("Falta el ID de cliente de Google."); if (!window.confirm("Se reemplazará TODO lo de este dispositivo por la copia de Google Drive. ¿Continuar?")) return "Cancelado."; await restoreReplaceFrom(st, driveProvider(await googleToken(cid.trim())), pass); await reload(); return "Restaurado desde Google Drive."; })}>Reemplazar todo con la copia de Google Drive</button>}</div>
-    {msg && <p>{msg}</p>}
+    <Sec id="cambio" icon="💱" title="Tipos de cambio" sub={nFx ? `${nFx} fijado${nFx > 1 ? "s" : ""} a mano · el resto, automáticos` : "Automáticos (Banco Central Europeo)"} open={open} set={setOpen}>
+      <FxSettings st={st} cfg={cfg} fx={fx} reload={reload} /></Sec>
 
-    <h3>Bloqueo de la app</h3>
-    <div className="cap">{getPin() ? "La app pide PIN al abrirse." : "Sin PIN: cualquiera con tu móvil desbloqueado puede abrirla."}</div>
-    <input inputMode="numeric" type="password" placeholder="PIN de 4 a 8 cifras" value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ""))} />
-    <button className="pri" disabled={pin.length < 4} onClick={async () => { try { localStorage.setItem(PIN_KEY, JSON.stringify(await hashPin(pin))); setPin(""); setMsg("PIN guardado."); } catch { setMsg("⚠️ No se pudo guardar el PIN."); } }}>Guardar PIN</button>
-    {getPin() && <button className="pri red" onClick={() => { try { localStorage.removeItem(PIN_KEY); } catch {} setMsg("PIN eliminado."); }}>Quitar PIN</button>}</>;
+    <Sec id="copia" icon="☁️" title="Copia de seguridad y sincronización" sub={drive ? "Sincronizado con Google Drive" : "Solo en este dispositivo"} open={open} set={setOpen}>
+      <div className="lab"><b>1 · Contraseña de cifrado</b></div>
+      <div className="cap">Cifra tus copias. La necesitas en cada dispositivo; si la olvidas, nadie puede recuperar la copia. No se guarda: escríbela aquí cada vez que vayas a copiar, sincronizar o restaurar.</div>
+      <input type="password" autoComplete="new-password" value={pass} onChange={e => setPass(e.target.value)} />
+
+      <div className="lab" style={{ marginTop: 16 }}><b>2 · Dónde se guardan tus datos</b></div>
+      <select value={cfg.mode} onChange={async e => { await st.saveSettings({ ...cfg, mode: e.target.value as Settings["mode"] }); await reload(); }}>
+        <option value="local">Solo en este dispositivo</option><option value="drive">Sincronizar con Google Drive</option></select>
+      {!drive && <div className="warn" style={{ marginTop: 8 }}>Si pierdes el dispositivo o desinstalas la app, perderás tus datos. Haz copias en archivo (punto 3) o activa Google Drive.</div>}
+      {drive && <>
+        <div className="info" style={{ marginTop: 8 }}>Para usar Google Drive necesitas crear una vez un «ID de cliente» gratis (guía paso a paso en el archivo GUIA-GOOGLE.md). Cuando Google te pida el <b>origen autorizado</b>, escribe exactamente esto:<br /><code style={{ userSelect: "all", wordBreak: "break-all" }}>{location.origin}</code></div>
+        <label className="l">ID de cliente de Google (termina en .apps.googleusercontent.com)</label>
+        <input value={cid} onChange={e => setCid(e.target.value)} onBlur={async () => { await st.saveSettings({ ...cfg, driveClientId: cid.trim() }); }} placeholder="xxxx.apps.googleusercontent.com" />
+        <button className="pri red" onClick={() => run(async () => { needPass(); if (!cid.trim()) throw new Error("Falta el ID de cliente de Google.");
+          const r = await syncNow(st, driveProvider(await googleToken(cid.trim())), pass); await reload(); return r.fusionado ? "Sincronizado con Google Drive (datos de otros dispositivos incluidos)." : "Primera copia subida a Google Drive."; })}>Sincronizar ahora</button>
+        <div className="cap">Tus datos se cifran aquí antes de subirlos; Google solo guarda un archivo ilegible en una carpeta privada de la app.</div></>}
+
+      <div className="lab" style={{ marginTop: 16 }}><b>3 · Copia en archivo</b> (iCloud Drive, Archivos…)</div>
+      <div className="cap">Genera un archivo cifrado y guárdalo donde quieras. Sirve también para pasar tus datos a otro dispositivo.</div>
+      <button className="pri" onClick={() => run(async () => { needPass(); await saveFile(`finanzas-${today()}.finanzas`, await exportEncrypted(st, pass)); return "Copia creada."; })}>Guardar copia cifrada</button>
+      <label className="l">Añadir los datos de una copia a los que ya tienes</label>
+      <input type="file" onChange={e => { const f = e.target.files?.[0]; if (f) run(async () => { needPass(); await importEncrypted(st, await f.text(), pass); await reload(); return "Copia restaurada y fusionada con tus datos."; }); }} />
+      <div className="cap">Solo añade o actualiza; no deshace borrados.</div>
+
+      <div className="warn" style={{ marginTop: 16 }}><b>🆘 ¿Has borrado algo sin querer?</b> Esta opción <b>sustituye todo lo que hay en este dispositivo</b> por el contenido de la copia (así sí se deshacen los borrados):
+        <input type="file" onChange={e => { const f = e.target.files?.[0]; if (f) run(async () => { needPass(); if (!window.confirm("Se reemplazará TODO lo de este dispositivo por el contenido del archivo. ¿Continuar?")) return "Cancelado."; await restoreReplace(st, await f.text(), pass); await reload(); return "Restaurado: ahora tienes exactamente lo que había en la copia."; }); }} />
+        {cfg.mode === "drive" && <button className="pri" onClick={() => run(async () => { needPass(); if (!cid.trim()) throw new Error("Falta el ID de cliente de Google."); if (!window.confirm("Se reemplazará TODO lo de este dispositivo por la copia de Google Drive. ¿Continuar?")) return "Cancelado."; await restoreReplaceFrom(st, driveProvider(await googleToken(cid.trim())), pass); await reload(); return "Restaurado desde Google Drive."; })}>Reemplazar todo con la copia de Google Drive</button>}</div>
+      {msg && <p>{msg}</p>}</Sec>
+
+    <Sec id="seg" icon="🔒" title="Bloqueo de la app" sub={getPin() ? "PIN activo" : "Sin PIN"} open={open} set={setOpen}>
+      <div className="cap">{getPin() ? "La app pide PIN al abrirse." : "Sin PIN: cualquiera con tu móvil desbloqueado puede abrirla."}</div>
+      <input inputMode="numeric" type="password" placeholder="PIN de 4 a 8 cifras" value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ""))} />
+      <button className="pri" disabled={pin.length < 4} onClick={async () => { try { localStorage.setItem(PIN_KEY, JSON.stringify(await hashPin(pin))); setPin(""); setMsgS("PIN guardado."); } catch { setMsgS("⚠️ No se pudo guardar el PIN."); } }}>Guardar PIN</button>
+      {getPin() && <button className="pri red" onClick={() => { try { localStorage.removeItem(PIN_KEY); } catch {} setMsgS("PIN eliminado."); }}>Quitar PIN</button>}
+      {msgS && <p>{msgS}</p>}</Sec></>;
 }
 
 function Lock({ onOk }: { onOk: () => void }) {
