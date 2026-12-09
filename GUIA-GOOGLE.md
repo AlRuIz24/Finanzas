@@ -22,3 +22,22 @@ Los nombres de los menús de Google cambian de vez en cuando; si algo no se llam
 
 Si Google dice «redirect_uri_mismatch» / «origin_mismatch», el origen del paso 7 no coincide exactamente con la dirección desde la que abres la app.
 Aviso: si olvidas la contraseña de cifrado, nadie puede recuperar la copia.
+
+---
+
+## Para que nadie tenga que escribir el ID (tú, tu familia…)
+
+El ID de cliente **no es un secreto**: es público por diseño. Puedes dejarlo escrito en la propia app y así nadie tendrá que
+pegarlo: solo elegirán su cuenta de Google.
+
+1. Abre en GitHub el archivo `src/config.ts` → lápiz ✏️ (Edit).
+2. Pega tu ID entre las comillas: `export const GOOGLE_CLIENT_ID = "1234-abc.apps.googleusercontent.com";`
+3. Guarda con «Commit changes». Espera al tick verde en la pestaña Actions.
+
+**Para que tu familia pueda entrar con sus cuentas de Google** (si no, solo entran las que añadiste como «usuarios de prueba»):
+en Google Cloud → «APIs y servicios» → «Pantalla de consentimiento de OAuth» → **Publicar la aplicación** (pasarla de «Prueba» a «En producción»).
+Como la app solo pide el permiso `drive.appdata` (una carpeta privada de la app, que ni aparece en tu Drive), Google no exige verificación.
+Puede que la primera vez vean un aviso de «app no verificada»: se pulsa «Configuración avanzada» → «Ir a …» y ya no vuelve a salir.
+
+Cada persona usa **su propia cuenta de Google**: sus datos van a su carpeta privada y no se mezclan con los de otra persona
+(salvo que dos dispositivos usen la misma cuenta, que es justo lo que quieres para tu PC y tu móvil).
