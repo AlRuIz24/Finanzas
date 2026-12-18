@@ -286,11 +286,15 @@ function Movs({ accs, txs, st, reload, cfg }: Ctx) {
     {list.length > n && <button className="pri" onClick={() => setN(n + 50)}>Ver más</button>}</>;
 }
 
-function Importar({ st, accs, cfg, fx, reload, close }: Ctx) {
+function Importar({ st, accs, txs, cfg, fx, reload, close }: Ctx) {
   const [aid, setAid] = useState(accs[0]?.id); const [msg, setMsg] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null), [hdr, setHdr] = useState(0), [map, setMap] = useState<ColMap | null>(null);
   const acc = accs.find(x => x.id === aid), header = rows ? headerOf(rows, hdr) : [];
-  const items = useMemo(() => (rows && map ? mapRows(rows, hdr, map) : []), [rows, hdr, map]);
+  const [desde, setDesde] = useState(""), [hasta, setHasta] = useState("");
+  const todos = useMemo(() => (rows && map ? mapRows(rows, hdr, map) : []), [rows, hdr, map]);
+  // Solo los movimientos dentro del rango de fechas elegido (vacío = sin límite).
+  const items = useMemo(() => todos.filter(m => (!desde || m.date >= desde) && (!hasta || m.date <= hasta)), [todos, desde, hasta]);
+  const ultima = useMemo(() => txs.filter(t => t.accountId === aid).reduce((m, t) => (t.date > m ? t.date : m), ""), [txs, aid]);
   // Posibles duplicados: nuevos que se parecen a otros que ya tienes (mismo importe, otra fecha). Por defecto NO se importan; tú decides.
   const [pv, setPv] = useState<Tx[]>([]), [dups, setDups] = useState<{ i: number; e: Tx }[]>([]), [yes, setYes] = useState<Set<number>>(new Set());
   useEffect(() => { let off = false; (async () => {
@@ -317,9 +321,9 @@ function Importar({ st, accs, cfg, fx, reload, close }: Ctx) {
     const all0 = await st.txs(), accs2 = await st.accounts(), det = detectTransfers(accs2, all0, 3, fx);
     for (const [k, c] of Object.entries(det)) await st.updateTx(k, { category: c });
     const mir = cardMirrors(accs2, await st.txs()); if (mir.add.length) await st.addTxs(mir.add); if (mir.remove.length) await st.deleteTxs(mir.remove); await reload();
-    setRows(null); setMap(null); setMsg(`${Object.keys(det).length ? Object.keys(det).length + " movimientos marcados como traspaso entre tus cuentas. " : ""}${mir.add.length ? mir.add.length + " pagos de tarjeta sumados. " : ""}${n} movimientos nuevos, ${items.length - n - skip.size} ya estaban${skip.size ? `, ${skip.size} sin importar por parecer duplicados` : ""}. Recordaré las columnas de esta cuenta.`);
+    setRows(null); setMap(null); setDesde(""); setHasta(""); setMsg(`${Object.keys(det).length ? Object.keys(det).length + " movimientos marcados como traspaso entre tus cuentas. " : ""}${mir.add.length ? mir.add.length + " pagos de tarjeta sumados. " : ""}${n} movimientos nuevos, ${items.length - n - skip.size} ya estaban${skip.size ? `, ${skip.size} sin importar por parecer duplicados` : ""}. Recordaré las columnas de esta cuenta.`);
   };
-  return <><h3>Importar archivo</h3><label className="l">Cuenta</label><select value={aid} onChange={e => { setAid(+e.target.value); setRows(null); setMap(null); }}>{accs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+  return <><h3>Importar archivo</h3><label className="l">Cuenta</label><select value={aid} onChange={e => { setAid(+e.target.value); setRows(null); setMap(null); setDesde(""); setHasta(""); }}>{accs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
     <label className="l">Archivo del banco (.csv, .xls o .xlsx)</label><input type="file" accept=".csv,.xls,.xlsx" key={String(rows === null) + aid} onChange={e => { const f = e.target.files?.[0]; if (f) load(f); }} />
     {rows && map && <>
       <label className="l">Fila de cabecera</label>
@@ -330,6 +334,13 @@ function Importar({ st, accs, cfg, fx, reload, close }: Ctx) {
       <label className="l">Texto del movimiento (se unen todas las columnas que marques)</label>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>{header.map((_, i) => <label key={i} className="cap" style={{ display: "flex", gap: 4, alignItems: "center" }}><input type="checkbox" style={{ width: "auto", minHeight: 0 }} checked={map.concept.includes(i)} onChange={e => setMap({ ...map, concept: e.target.checked ? [...map.concept, i].sort((x, y) => x - y) : map.concept.filter(x => x !== i) })} />{lab(i)}</label>)}</div>
       {(map.date === null || (map.amount === null && map.debit === null && map.credit === null)) && <div className="warn" style={{ marginTop: 8 }}>No he encontrado sola la columna de fecha o la de importe. Elígelas arriba.</div>}
+      <label className="l">Cargar solo los movimientos de estas fechas (opcional)</label>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <span className="cap">Desde <input type="date" style={{ width: 150 }} value={desde} onChange={e => setDesde(e.target.value)} /></span>
+        <span className="cap">hasta <input type="date" style={{ width: 150 }} value={hasta} onChange={e => setHasta(e.target.value)} /></span>
+        {(desde || hasta) && <button className="pri" onClick={() => { setDesde(""); setHasta(""); }}>Quitar filtro</button>}
+        {ultima && <button className="pri" onClick={() => setDesde(ultima)}>Desde mi último movimiento ({ultima})</button>}</div>
+      <div className="cap">{desde || hasta ? `${items.length} de ${todos.length} movimientos del archivo cumplen el rango.` : `El archivo trae ${todos.length} movimientos; sin fechas se miran todos y los que ya tienes se saltan solos.`}</div>
       <h3>Vista previa: {items.length} movimientos</h3>
       <div className="box" style={{ padding: "4px 12px" }}>{items.slice(0, 8).map((m, i) => <div className="row" key={i} style={{ flexDirection: "column", gap: 0 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{m.concept || "—"}</span><b className="amt">{eur(m.amount, curOf(acc))}</b></div>
         <div className="cap">{m.date} · {autoCategory(m.concept, m.amount, allRules(cfg), cfg.owners)}{m.balance !== null ? ` · saldo ${eur(m.balance, curOf(acc))}` : ""}</div></div>)}</div>
