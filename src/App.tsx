@@ -144,7 +144,10 @@ function Resumen({ st, accs, txs, cfg, fx, reload }: Ctx) {
       <div className="cap">Saldo = al cierre del mes elegido (hoy, si es el mes en curso). Saldo medio = media de los saldos diarios del periodo; en el mes en curso se supone que mantienes el saldo de hoy.</div></>}
     {sub === "gastos" && (S.porCategoria.length === 0 ? <div className="cap">Sin gastos este mes.</div> : <div className="box bars">
       {S.porCategoria.map(([c, v]) => <div className="b" key={c}><span>{c}</span><i style={{ width: (v / S.porCategoria[0][1] * 100) + "%" }} /><span className="amt" style={{ textAlign: "right" }}>{(v / gasto * 100).toFixed(0)} %</span></div>)}
-      {S.porCategoria.map(([c, v]) => <div className="row" key={c}><span>{c}</span><span className="amt">{eur(v, V)}</span></div>)}</div>)}
+      {S.porCategoria.map(([c, v]) => <details key={c} style={{ borderBottom: "1px solid var(--line)" }}>
+        <summary style={{ display: "flex", justifyContent: "space-between", gap: 12, color: "inherit" }}><span><span className="tg">▸</span> {c} <span className="cap">({S.detalle[c].length})</span></span><span className="amt">{eur(v, V)}</span></summary>
+        <div style={{ padding: "0 0 6px 12px" }}>{[...S.detalle[c]].sort((a, b) => a.amount - b.amount || b.date.localeCompare(a.date)).map(t => <div className="row" key={t.key} style={{ padding: "4px 0" }}>
+          <span>{t.concept || "—"} <span className="cap">{t.date.slice(8)}/{t.date.slice(5, 7)}</span></span><span className="amt">{eur(-t.amount, V)}</span></div>)}</div></details>)}</div>)}
   </>;
 }
 
