@@ -90,3 +90,15 @@ describe("gasto de la tarjeta por su ciclo", () => {
     expect(monthSummary(t2, [card], "2027-01", undefined, false, { hol }).gasto).toBe(20);
   });
 });
+
+describe("detalle del gasto por categoría", () => {
+  it("lista los movimientos de cada categoría y suman lo mismo que el total", () => {
+    const acc = [{ id: 1, name: "C", kind: "cuenta", liquid: true } as Account];
+    const t = (key: string, date: string, concept: string, amount: number, category: string) => ({ key, accountId: 1, date, concept, amount, category }) as Tx;
+    const txs = [t("a", "2026-12-02", "Mercadona", -40, "Alimentación"), t("b", "2026-12-05", "Dia", -10, "Alimentación"), t("c", "2026-12-06", "Cine", -12, "Ocio"), t("d", "2026-11-30", "Otro mes", -99, "Ocio")];
+    const S = monthSummary(txs, acc, "2026-12", { Alimentación: "gasto", Ocio: "gasto" });
+    expect(S.detalle["Alimentación"].map(x => x.concept).sort()).toEqual(["Dia", "Mercadona"]);
+    expect(S.detalle["Ocio"].length).toBe(1);
+    for (const [c, v] of S.porCategoria) expect(-S.detalle[c].reduce((s, x) => s + x.amount, 0)).toBeCloseTo(v);
+  });
+});

@@ -38,15 +38,15 @@ export function tipoOf(t: Tx, kind: Account["kind"] | undefined, kinds: Record<s
 /** Resumen del mes: gasto NETO (un Bizum recibido o una devolución con categoría de gasto resta de esa categoría).
  *  Con `bruto` solo cuenta lo que pagas: devoluciones y Bizums recibidos no restan. */
 export function monthSummary(txs: Tx[], accs: Account[], ym: string, kinds: Record<string, string> = kindOf, bruto = false, ciclos?: { hol?: ReadonlySet<string> }) {
-  const kind = new Map(accs.map(a => [a.id, a.kind])); let ingresos = 0; const porCat: Record<string, number> = {};
+  const kind = new Map(accs.map(a => [a.id, a.kind])); let ingresos = 0; const porCat: Record<string, number> = {}, detalle: Record<string, Tx[]> = {};
   // Con `ciclos`, las compras de cada tarjeta se cuentan por SU ciclo (p. ej. del penúltimo día hábil anterior al de este mes) y no por mes natural.
   const [cy, cm] = ym.split("-").map(Number), cyc = new Map<number, [string, string]>();
   if (ciclos) for (const a of accs) if (a.kind === "tarjeta") cyc.set(a.id, cycleBounds(a.cardCycle ?? "natural", cy, cm, ciclos.hol));
   const inPeriod = (t: Tx) => { const r = cyc.get(t.accountId); return r ? t.date >= r[0] && t.date < r[1] : monthOf(t.date) === ym; };
   for (const t of txs) { if (!inPeriod(t)) continue; const tp = tipoOf(t, kind.get(t.accountId), kinds);
-    if (tp === "ingreso") ingresos += t.amount; else if (tp === "gasto") { if (bruto && t.amount > 0) continue; porCat[t.category] = (porCat[t.category] ?? 0) - t.amount; } }
+    if (tp === "ingreso") ingresos += t.amount; else if (tp === "gasto") { if (bruto && t.amount > 0) continue; porCat[t.category] = (porCat[t.category] ?? 0) - t.amount; (detalle[t.category] ??= []).push(t); } }
   const gasto = Object.values(porCat).reduce((a, b) => a + b, 0);
-  return { ingresos, gasto, ahorro: ingresos - gasto, porCategoria: Object.entries(porCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]) as [string, number][] };
+  return { ingresos, gasto, ahorro: ingresos - gasto, porCategoria: Object.entries(porCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]) as [string, number][], detalle };
 }
 export const monthSpend = (txs: Tx[], ym: string, accs: Account[] = []) => monthSummary(txs, accs, ym).gasto;
 
