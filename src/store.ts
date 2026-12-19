@@ -2,12 +2,13 @@
 // dejan una lápida: así dos dispositivos se pueden fusionar registro a registro sin perder datos.
 export interface Account { id: number; name: string; kind: "cuenta" | "tarjeta" | "inversion"; liquid: boolean; anchorDate?: string; anchorBalance?: number; cardCycle?: "natural" | "habil"; cardId?: number; avgStartDay?: number; currency?: string; csvMap?: { hdr: number; map: { date: number | null; concept: number[]; amount: number | null; debit: number | null; credit: number | null; balance: number | null }; names: string[] }; tierMode?: "total" | "marginal"; tiers?: Tier[]; bonuses?: Bonus[]; u?: number }
 import type { Rates } from "./fx";
+import type { Destino, Meta } from "./goals";
 export interface Tier { minAvg: number; rate: number }
 export type BonusKind = "saldo_medio" | "bizum" | "tarjeta" | "nomina" | "sueldo" | "recibos";
 export interface Bonus { name: string; kind: BonusKind; threshold: number; amount: number; pagas?: number; keywords?: string }
 export interface Valuation { date: string; value: number; u?: number }
 export interface Tx { key: string; accountId: number; date: string; concept: string; amount: number; category: string; u?: number }
-export interface Settings { budget: number; owners: string[]; mode: "local" | "drive"; driveClientId?: string; baseCurrency?: string; cats?: [string, "gasto" | "ingreso" | "excluida"][]; rules?: { keyword: string; category: string }[]; gastoBruto?: boolean; festivosNac?: boolean; festivos?: string[]; viewCurrency?: string; fx?: Record<string, number>; u?: number }
+export interface Settings { budget: number; owners: string[]; mode: "local" | "drive"; driveClientId?: string; baseCurrency?: string; cats?: [string, "gasto" | "ingreso" | "excluida"][]; rules?: { keyword: string; category: string }[]; gastoBruto?: boolean; festivosNac?: boolean; festivos?: string[]; viewCurrency?: string; fx?: Record<string, number>; metas?: Meta[]; reparto?: Destino[]; u?: number }
 export const DEFAULT_SETTINGS: Settings = { budget: 1727.6, owners: [], mode: "local" };
 
 /** Contenido completo para copias y sincronización. */
