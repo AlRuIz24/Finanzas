@@ -9,12 +9,14 @@ import { Ajustes } from "./Ajustes";
 import { hashPin } from "./crypto";
 import { driveProvider, googleToken } from "./drive";
 import { Resumen } from "./Resumen";
+import { Analisis } from "./Analisis";
+import { Casa } from "./Casa";
 import { Movs } from "./Movimientos";
 import { Importar } from "./Importar";
 import { Cuentas } from "./Cuentas";
 import { Inversion } from "./Inversion";
 
-type Vista = "resumen" | "inversion" | "movimientos";
+type Vista = "resumen" | "analisis" | "inversion" | "movimientos" | "casa";
 
 type Modal = null | "importar" | "cuentas" | "ajustes";
 
@@ -42,8 +44,8 @@ export default function App() {
   const [unlocked, setUnlocked] = useState(!getPin());
   if (!unlocked) return <Lock onOk={() => setUnlocked(true)} />;
   if (!st) return <div className="app">Cargando…</div>;
-  const ctx = { st, accs, txs, cfg, fx, reload, close: () => setModal(null), sync, auto };
-  const T: [Vista, string][] = [["resumen", "Resumen"], ["inversion", "Inversión"], ["movimientos", "Movimientos"]];
+  const ctx = { st, accs, txs, cfg, fx, reload, close: () => setModal(null), sync, auto, ir: (v: string) => setVista(v as Vista) };
+  const T: [Vista, string][] = [["resumen", "Resumen"], ["analisis", "Análisis"], ["inversion", "Inversión"], ["movimientos", "Movimientos"], ["casa", "Casa"]];
   return <div className="app">
     <div className="top"><h1>💶 Finanzas</h1><div className="icons"><SyncChip sync={sync} cid={cid()} auto={auto} onOpen={() => setModal("ajustes")} />
       <button className="ib" title="Importar" onClick={() => setModal("importar")}>📥</button>
@@ -52,8 +54,10 @@ export default function App() {
     <div className="tabs">{T.map(([v, t]) => <button key={v} className={vista === v ? "on" : ""} onClick={() => setVista(v)}>{t}</button>)}</div>
     {cfg.mode === "local" && <div className="info">🔒 Tus datos están solo en este dispositivo. Si lo pierdes o borras la app, se pierden: haz una copia cifrada o activa Google Drive en ⚙️ Ajustes.</div>}
     {vista === "resumen" && <Resumen {...ctx} />}
+    {vista === "analisis" && <Analisis {...ctx} />}
     {vista === "inversion" && <Inversion {...ctx} />}
     {vista === "movimientos" && <Movs {...ctx} />}
+    {vista === "casa" && <Casa {...ctx} />}
     {modal && <div className="sheet" onClick={() => setModal(null)}><div onClick={e => e.stopPropagation()}>
       {modal === "importar" && <Importar {...ctx} />}{modal === "cuentas" && <Cuentas {...ctx} />}{modal === "ajustes" && <Ajustes {...ctx} />}</div></div>}
   </div>;

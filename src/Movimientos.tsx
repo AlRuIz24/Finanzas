@@ -4,11 +4,15 @@ import { type Store, type Account, type Tx } from "./store";
 import { eur, curOf } from "./model";
 import { allCategories } from "./cats";
 import { today, type Ctx } from "./ui";
+import { CompartirMovimiento } from "./Compartidos";
 
-function TxEditor({ t, accs, st, reload, close, all }: { t: Tx | null; accs: Account[]; st: Store; reload: () => Promise<void>; close: () => void; all: [string, string][] }) {
+function TxEditor({ t, accs, st, reload, close, all, cfg }: { t: Tx | null; accs: Account[]; st: Store; reload: () => Promise<void>; close: () => void; all: [string, string][]; cfg: Ctx["cfg"] }) {
   const [f, setF] = useState({ date: t?.date ?? today(), concept: t?.concept ?? "", amount: t ? String(t.amount).replace(".", ",") : "", accountId: t?.accountId ?? accs[0]?.id, category: t?.category ?? "Sin categoría" });
   const [sure, setSure] = useState(false), [err, setErr] = useState("");
-  const amount = parseFloat(f.amount.replace(",", "."));
+  const amount = parseFloat(f.amount.replace(",", ".")), sgn = amount < 0 ? -1 : 1, r2 = (n: number) => Math.round(n * 100) / 100;
+  // División en varias categorías: se escriben importes positivos que han de sumar el total del movimiento.
+  const [dv, setDv] = useState<{ c: string; a: string }[] | null>(t?.split?.length ? t.split.map(([c, a]) => ({ c, a: String(Math.abs(a)).replace(".", ",") })) : null);
+  const suma = (dv ?? []).reduce((s, x) => s + (parseFloat(x.a.replace(",", ".")) || 0), 0), falta = r2(Math.abs(amount || 0) - suma);
   const cats = [...(all.some(([c]) => c === f.category) ? [] : [[f.category]]), ...all];
   return <div className="sheet" onClick={close}><div onClick={e => e.stopPropagation()}>
     <h3>{t ? "Editar movimiento" : "Añadir movimiento a mano"}</h3>
@@ -17,10 +21,25 @@ function TxEditor({ t, accs, st, reload, close, all }: { t: Tx | null; accs: Acc
     <label className="l">Importe (€) — negativo si es un gasto</label><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} />
     <label className="l">Cuenta</label><select value={f.accountId} onChange={e => setF({ ...f, accountId: +e.target.value })}>{accs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
     <label className="l">Categoría</label><select value={f.category} onChange={e => setF({ ...f, category: e.target.value })}>{cats.map(([c]) => <option key={c}>{c}</option>)}</select>
+    {!dv && Number.isFinite(amount) && amount !== 0 && <button className="pri" onClick={() => setDv([{ c: f.category, a: String(Math.abs(amount)).replace(".", ",") }, { c: "Otros gastos", a: "" }])}>🔀 Dividir en varias categorías</button>}
+    {dv && <div className="box" style={{ margin: "8px 0" }}><b>🔀 Dividir {Number.isFinite(amount) ? eur(Math.abs(amount), curOf(accs.find(a => a.id === f.accountId))) : ""}</b>
+      <div className="cap">Reparte el importe entre categorías (por ejemplo, una compra que mezcla comida y hogar). Cuenta en cada categoría de tu resumen.</div>
+      {dv.map((x, i) => <div key={i} style={{ display: "flex", gap: 6, marginTop: 6 }}>
+        <select value={x.c} onChange={e => setDv(dv.map((y, j) => (j === i ? { ...y, c: e.target.value } : y)))}>{[...(all.some(([c]) => c === x.c) ? [] : [[x.c]]), ...all].map(([c]) => <option key={c}>{c}</option>)}</select>
+        <input inputMode="decimal" style={{ width: 100 }} placeholder="0" value={x.a} onChange={e => setDv(dv.map((y, j) => (j === i ? { ...y, a: e.target.value } : y)))} />
+        {dv.length > 2 && <button className="ib" style={{ width: 34, height: 34 }} onClick={() => setDv(dv.filter((_, j) => j !== i))}>✕</button>}</div>)}
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
+        <button className="pri" onClick={() => setDv([...dv, { c: "Otros gastos", a: falta > 0 ? String(falta).replace(".", ",") : "" }])}>＋ Otra categoría</button>
+        {falta > 0 && dv.length > 0 && <button className="pri" onClick={() => setDv(dv.map((y, j) => (j === dv.length - 1 ? { ...y, a: String(r2((parseFloat(y.a.replace(",", ".")) || 0) + falta)).replace(".", ",") } : y)))}>Poner el resto en la última</button>}
+        <span className={Math.abs(falta) < 0.005 ? "cap" : "bad"}>{Math.abs(falta) < 0.005 ? "✅ Cuadra" : falta > 0 ? `Faltan ${falta.toFixed(2).replace(".", ",")}` : `Te pasas ${(-falta).toFixed(2).replace(".", ",")}`}</span></div>
+      <button className="pri" style={{ marginTop: 6 }} onClick={() => setDv(null)}>Quitar la división</button></div>}
+    {t && <div style={{ margin: "8px 0" }}><CompartirMovimiento t={t} cfg={cfg} st={st} reload={reload} /></div>}
     {err && <p className="bad">{err}</p>}
     <button className="pri red" onClick={async () => {
       if (!f.date || !Number.isFinite(amount) || amount === 0) return setErr("Pon una fecha y un importe distinto de 0.");
-      const patch = { date: f.date, concept: f.concept.trim(), amount: Math.round(amount * 100) / 100, accountId: f.accountId, category: f.category };
+      if (dv && (Math.abs(falta) >= 0.005 || dv.some(x => !(parseFloat(x.a.replace(",", ".")) > 0)))) return setErr("La división no cuadra con el importe: cada parte debe ser mayor que 0 y sumar el total.");
+      const split = dv ? dv.map(x => [x.c, r2(sgn * parseFloat(x.a.replace(",", ".")))] as [string, number]) : undefined;
+      const patch = { date: f.date, concept: f.concept.trim(), amount: Math.round(amount * 100) / 100, accountId: f.accountId, category: split ? [...split].sort((p, q) => Math.abs(q[1]) - Math.abs(p[1]))[0][0] : f.category, split };
       if (t) await st.updateTx(t.key, patch); else await st.addTxs([{ key: "m-" + crypto.randomUUID().replace(/-/g, ""), ...patch }]);
       await reload(); close(); }}>Guardar</button>
     {t && <div><button className="pri" style={{ color: "var(--bad)" }} onClick={async () => { if (!sure) return setSure(true); await st.deleteTxs([t.key]); await reload(); close(); }}>{sure ? "¿Seguro? Pulsa otra vez para eliminar" : "🗑 Eliminar movimiento"}</button>
@@ -41,12 +60,12 @@ export function Movs({ accs, txs, st, reload, cfg }: Ctx) {
       <select value={acc} onChange={e => setAcc(+e.target.value)}><option value={0}>Todas las cuentas</option>{accs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
       <input placeholder="🔍 Buscar…" value={q} onChange={e => setQ(e.target.value)} /></div>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}><span className="cap">{list.length} movimientos · toca uno para editarlo o eliminarlo</span><button className="pri" onClick={() => setEdit("nuevo")}>＋ Añadir</button></div>
-    {edit && <TxEditor all={CATS} t={edit === "nuevo" ? null : edit} accs={accs} st={st} reload={reload} close={() => setEdit(null)} />}
+    {edit && <TxEditor cfg={cfg} all={CATS} t={edit === "nuevo" ? null : edit} accs={accs} st={st} reload={reload} close={() => setEdit(null)} />}
     <div className="box" style={{ padding: "4px 16px" }}>{list.slice(0, n).map(t => <div className="row" key={t.key} style={{ flexDirection: "column", gap: 2, cursor: "pointer" }} onClick={() => setEdit(t)}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{t.concept || "—"}</span><b className="amt" style={{ color: t.amount > 0 ? "var(--green)" : undefined }}>{eur(t.amount, curs[t.accountId])}</b></div>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }} className="cap"><span>{t.date} · {names[t.accountId]}</span>
-        <select style={{ width: "auto", minHeight: 30, padding: "2px 8px", fontSize: ".85rem" }} value={t.category} onClick={e => e.stopPropagation()} onChange={async e => { await st.updateTx(t.key, { category: e.target.value }); await reload(); }}>
-          {[...(CATS.some(([c]) => c === t.category) ? [] : [[t.category]]), ...CATS].map(([c]) => <option key={c}>{c}</option>)}</select></div></div>)}
+        {t.split?.length ? <span>🔀 dividido en {t.split.length}</span> : <select style={{ width: "auto", minHeight: 30, padding: "2px 8px", fontSize: ".85rem" }} value={t.category} onClick={e => e.stopPropagation()} onChange={async e => { await st.updateTx(t.key, { category: e.target.value }); await reload(); }}>
+          {[...(CATS.some(([c]) => c === t.category) ? [] : [[t.category]]), ...CATS].map(([c]) => <option key={c}>{c}</option>)}</select>}</div></div>)}
       {list.length === 0 && <div className="cap" style={{ padding: 12 }}>Sin movimientos.</div>}</div>
     {list.length > n && <button className="pri" onClick={() => setN(n + 50)}>Ver más</button>}</>;
 }

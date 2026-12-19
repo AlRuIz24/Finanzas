@@ -8,10 +8,13 @@ import { today, useVals, Metric, type Ctx } from "./ui";
 import { tierInterest, IRPF } from "./bonus";
 import { cardCycleTotal, holidaySet, investBalance, invMonthGain } from "./finance";
 import { Plan } from "./Plan";
+import { useAnalisis } from "./useAnalisis";
+import { GastosPorCategoria } from "./Presupuestos";
 
 const semaforo = (p: number) => (p < 75 ? "🟢 Vas bien" : p <= 100 ? "🟠 Cuidado, te acercas al límite" : "🔴 Te has pasado del límite");
 
-export function Resumen({ st, accs, txs, cfg, fx, reload }: Ctx) {
+export function Resumen({ st, accs, txs, cfg, fx, reload, ir }: Ctx) {
+  const { avisos } = useAnalisis({ accs, txs, cfg });
   const vals = useVals(st, accs);
   const hoy = today(), months = [...new Set([...txs.map(t => t.date.slice(0, 7)), hoy.slice(0, 7)])].sort().reverse();
   const withData = [...new Set(txs.map(t => t.date.slice(0, 7)))].sort().reverse();
@@ -20,7 +23,8 @@ export function Resumen({ st, accs, txs, cfg, fx, reload }: Ctx) {
   const fin = `${ym}-${String(dim).padStart(2, "0")}`;
   const hol = useMemo(() => holidaySet([y - 1, y, y + 1], cfg.festivos, cfg.festivosNac !== false), [y, cfg.festivos, cfg.festivosNac]);
   const base = cfg.baseCurrency || "EUR", V = cfg.viewCurrency || base, at = fin < hoy ? fin : hoy, cv = (x: number, from: string) => fx.conv(x, from, V, at) ?? x;
-  const S = monthSummary(toView(txs, accs, V, fx), accs, ym, kindsOf(cfg), !!cfg.gastoBruto, { hol }), budget = cv(cfg.budget, base);
+  const vt = toView(txs, accs, V, fx), S = monthSummary(vt, accs, ym, kindsOf(cfg), !!cfg.gastoBruto, { hol }), budget = cv(cfg.budget, base);
+  const prev = sub === "gastos" ? withData.filter(m2 => m2 < ym).slice(0, 3).map(m2 => monthSummary(vt, accs, m2, kindsOf(cfg), !!cfg.gastoBruto, { hol }).porCategoria) : [];
   const gasto = S.gasto, pc = budget ? gasto / budget * 100 : 0, quedan = budget - gasto;
   const usadas = [...new Set([V, ...accs.map(curOf)])], sinCambio = usadas.filter(c => !fx.has(c));
   const dias = dim - +hoy.slice(8) + 1, cardsHabil = accs.filter(a => a.kind === "tarjeta" && a.cardCycle === "habil");
@@ -50,6 +54,7 @@ export function Resumen({ st, accs, txs, cfg, fx, reload }: Ctx) {
       <div><label className="l">Ver el total en</label><select style={{ width: 110 }} value={V} onChange={async e => { await st.saveSettings({ ...cfg, viewCurrency: e.target.value }); await reload(); }}>
         {[...new Set([V, base, ...accs.map(curOf), ...CURRENCIES])].map(c => <option key={c}>{c}</option>)}</select></div></div>
     {sinCambio.length > 0 && <div className="warn" style={{ marginTop: 10 }}>Aún no tengo el cambio de {sinCambio.join(", ")}: hace falta conexión una vez para bajarlo (se guarda), o puedes ponerlo a mano en ⚙️ Ajustes. Mientras tanto esas cuentas se suman sin convertir.</div>}
+    {avisos.length > 0 && ir && <div className="warn" style={{ marginTop: 10, display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}><span>🚨 <b>{avisos.length} {avisos.length === 1 ? "aviso" : "avisos"}</b> de gasto raro: {avisos[0].titulo}{avisos.length > 1 ? ` y ${avisos.length - 1} más` : ""}.</span><button className="pri" onClick={() => ir("analisis")}>Ver</button></div>}
     <div className="grid g4" style={{ marginTop: 14 }}>
       <Metric label="💧 Capital líquido" value={eur(liquido, V)} help="Dinero que puedes sacar cuando quieras: suma de las cuentas marcadas como líquidas (se descuenta lo que debes en tarjetas)." cap={`Ahorrado total: ${eur(total, V)}` + (noLiq.length ? ` (incluye ${noLiq.map(r => `${r.a.name} ${eur(cv(r.saldo as number, curOf(r.a)), V)}`).join(", ")})` : "")} />
       <Metric label="⬇️ Ingresos" value={eur(S.ingresos, V)} /><Metric label={cfg.gastoBruto ? "⬆️ Gasto (bruto)" : "⬆️ Gasto (neto)"} help={cfg.gastoBruto ? "Solo cuenta lo que pagas: las devoluciones y los Bizums recibidos NO restan." : "Lo que pagas menos devoluciones y Bizums recibidos con categoría de gasto (por ejemplo, un amigo que te devuelve su parte). Puedes cambiarlo en Ajustes → General."} value={eur(gasto, V)} /><Metric label="🏁 Ahorro del mes" value={eur(S.ahorro, V)} /></div>
@@ -73,11 +78,6 @@ export function Resumen({ st, accs, txs, cfg, fx, reload }: Ctx) {
         <div className="val s" style={{ margin: "10px 0 8px" }}>{saldo === null ? "Sin datos" : eur(saldo, curOf(a))}</div>
         {lines.map(l => <div key={l}>{bold(l)}</div>)}</div>)}</div>
       <div className="cap">Saldo = al cierre del mes elegido (hoy, si es el mes en curso). Saldo medio = media de los saldos diarios del periodo; en el mes en curso se supone que mantienes el saldo de hoy.</div></>}
-    {sub === "gastos" && (S.porCategoria.length === 0 ? <div className="cap">Sin gastos este mes.</div> : <div className="box bars">
-      {S.porCategoria.map(([c, v]) => <div className="b" key={c}><span>{c}</span><i style={{ width: (v / S.porCategoria[0][1] * 100) + "%" }} /><span className="amt" style={{ textAlign: "right" }}>{(v / gasto * 100).toFixed(0)} %</span></div>)}
-      {S.porCategoria.map(([c, v]) => <details key={c} style={{ borderBottom: "1px solid var(--line)" }}>
-        <summary style={{ display: "flex", justifyContent: "space-between", gap: 12, color: "inherit" }}><span><span className="tg">▸</span> {c} <span className="cap">({S.detalle[c].length})</span></span><span className="amt">{eur(v, V)}</span></summary>
-        <div style={{ padding: "0 0 6px 12px" }}>{[...S.detalle[c]].sort((a, b) => a.amount - b.amount || b.date.localeCompare(a.date)).map(t => <div className="row" key={t.key} style={{ padding: "4px 0" }}>
-          <span>{t.concept || "—"} <span className="cap">{t.date.slice(8)}/{t.date.slice(5, 7)}</span></span><span className="amt">{eur(-t.amount, V)}</span></div>)}</div></details>)}</div>)}
+    {sub === "gastos" && <GastosPorCategoria S={S} V={V} gasto={gasto} cfg={cfg} st={st} reload={reload} ym={ym} toV={x => cv(x, base)} toBase={x => fx.conv(x, V, base, at) ?? x} prev={prev} />}
   </>;
 }
