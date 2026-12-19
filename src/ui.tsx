@@ -1,5 +1,6 @@
 // Piezas de interfaz compartidas por las pantallas.
-import type { Store, Settings } from "./store";
+import { useEffect, useState } from "react";
+import type { Store, Settings, Valuation } from "./store";
 import type { Fx } from "./fx";
 import { CURRENCIES } from "./fx";
 import type { SyncState } from "./autosync";
@@ -28,3 +29,15 @@ export const PIN_KEY = "finanzas.pin";
 export const getPin = () => { try { return JSON.parse(localStorage.getItem(PIN_KEY) ?? "null") as { salt: string; hash: string } | null; } catch { return null; } };
 
 export type Ctx = { st: Store; accs: Account[]; txs: Tx[]; cfg: Settings; fx: Fx; sync?: SyncState; auto?: ReturnType<typeof makeAutoSync> | null; reload: () => Promise<void>; close: () => void };
+
+export const pct = (n: number | null) => (n === null ? "" : n.toFixed(2).replace(".", ",") + " %");
+
+export function useVals(st: Store, accs: Account[], tick = 0) {
+  const [v, setV] = useState<Record<number, Valuation[]>>({});
+  useEffect(() => { (async () => { const o: Record<number, Valuation[]> = {}; for (const a of accs.filter(x => x.kind === "inversion")) o[a.id] = await st.valuations(a.id); setV(o); })(); }, [accs, tick]);
+  return v;
+}
+
+export function Metric({ label, value, cap, help }: { label: string; value: string; cap?: string; help?: string }) {
+  return <div className="box"><div className="lab" title={help}>{label}{help ? " ⓘ" : ""}</div><div className="val">{value}</div>{cap && <div className="cap" style={{ marginTop: 6 }}>{cap}</div>}</div>;
+}
