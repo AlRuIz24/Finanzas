@@ -18,6 +18,7 @@ import { Inversion } from "./Inversion";
 import { Bienvenida } from "./Bienvenida";
 import { Recordatorios } from "./Recordatorios";
 import { DEMO_DB, snapshotDemo } from "./demo";
+import { leerCompartidos } from "./compartir";
 
 type Vista = "resumen" | "analisis" | "inversion" | "movimientos" | "casa";
 
@@ -44,13 +45,16 @@ export default function App() {
     const first = txs.map(t => t.date).sort()[0] ?? today(), d = new Date(first + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 7);
     fetchRates(curs, d.toISOString().slice(0, 10), rates).then(async r => { await st.saveRates(r.rates); setRates(r.rates); }).catch(() => {}); }, [st, curs.join(), txs.length, rates.fetched]);
   useEffect(() => { openStore().then(async s => { setReal(s); await load(s); }); }, []);
+  // Archivos compartidos desde otra app (Compartir → Finanzas): se abren directamente en Importar.
+  const [compartidos, setCompartidos] = useState<File[]>([]);
+  useEffect(() => { if (!real) return; leerCompartidos().then(fs => { if (!fs.length) return; setCompartidos(fs); setModal("importar"); try { history.replaceState(null, "", location.pathname); } catch { /* da igual */ } }); }, [real]);
   const [unlocked, setUnlocked] = useState(!getPin());
   if (!unlocked) return <Lock onOk={() => setUnlocked(true)} />;
   if (!st) return <div className="app">Cargando…</div>;
   // Modo ejemplo: otra base de datos con datos inventados; los tuyos no se tocan.
   const entrarDemo = async () => { const d = await openStore(DEMO_DB); await d.replaceAll(await snapshotDemo(today())); setDemoSt(d); await load(d); setVista("resumen"); setModal(null); };
   const salirDemo = async () => { setDemoSt(undefined); setModal(null); await load(real!); setVista("resumen"); };
-  const ctx = { st, accs, txs, cfg, fx, reload, close: () => setModal(null), sync, auto, ir: (v: string) => setVista(v as Vista), abrir: (m: Modal) => setModal(m), demo };
+  const ctx = { st, accs, txs, cfg, fx, reload, close: () => { if (modal === "importar") setCompartidos([]); setModal(null); }, sync, auto, ir: (v: string) => setVista(v as Vista), abrir: (m: Modal) => setModal(m), demo };
   const primeraVez = !demo && txs.length === 0;
   const T: [Vista, string][] = [["resumen", "Resumen"], ["analisis", "Análisis"], ["inversion", "Inversión"], ["movimientos", "Movimientos"], ["casa", "Casa"]];
   return <div className="app">
@@ -67,8 +71,8 @@ export default function App() {
       {vista === "inversion" && <Inversion {...ctx} />}
       {vista === "movimientos" && <Movs {...ctx} />}
       {vista === "casa" && <Casa {...ctx} />}</>}
-    {modal && <div className="sheet" onClick={() => setModal(null)}><div onClick={e => e.stopPropagation()}>
-      {modal === "importar" && <Importar {...ctx} />}{modal === "cuentas" && <Cuentas {...ctx} />}{modal === "ajustes" && <Ajustes {...ctx} />}</div></div>}
+    {modal && <div className="sheet" onClick={ctx.close}><div onClick={e => e.stopPropagation()}>
+      {modal === "importar" && <Importar {...ctx} archivos={compartidos} onUsados={() => setCompartidos([])} />}{modal === "cuentas" && <Cuentas {...ctx} />}{modal === "ajustes" && <Ajustes {...ctx} />}</div></div>}
   </div>;
 }
 
