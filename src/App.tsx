@@ -4,7 +4,7 @@ import { curOf } from "./model";
 import { Fx, fetchRates, type Rates } from "./fx";
 import { makeAutoSync, getPrefs, type SyncState } from "./autosync";
 import { GOOGLE_CLIENT_ID } from "./config";
-import { today, ago, getPin } from "./ui";
+import { today, ago, getPin, VERSION } from "./ui";
 import { Ajustes } from "./Ajustes";
 import { hashPin } from "./crypto";
 import { driveProvider, googleToken } from "./drive";
@@ -15,13 +15,16 @@ import { Movs } from "./Movimientos";
 import { Importar } from "./Importar";
 import { Cuentas } from "./Cuentas";
 import { Inversion } from "./Inversion";
+import { Bienvenida } from "./Bienvenida";
+import { Recordatorios } from "./Recordatorios";
+import { DEMO_DB, snapshotDemo } from "./demo";
 
 type Vista = "resumen" | "analisis" | "inversion" | "movimientos" | "casa";
 
 type Modal = null | "importar" | "cuentas" | "ajustes";
 
 export default function App() {
-  const [st, setSt] = useState<Store>(); const [accs, setAccs] = useState<Account[]>([]); const [txs, setTxs] = useState<Tx[]>([]);
+  const [real, setReal] = useState<Store>(), [demoSt, setDemoSt] = useState<Store>(); const st = demoSt ?? real; const demo = !!demoSt; const [accs, setAccs] = useState<Account[]>([]); const [txs, setTxs] = useState<Tx[]>([]);
   const [rates, setRates] = useState<Rates>({ series: {} }); const [cfg, setCfg] = useState<Settings>(DEFAULT_SETTINGS); const [vista, setVista] = useState<Vista>("resumen"); const [modal, setModal] = useState<Modal>(null);
   const load = async (s = st!) => { setAccs(await s.accounts()); setTxs(await s.txs()); setCfg(await s.settings()); setRates(await s.rates()); };
   // Sincronización automática con Google Drive (si la has activado en Ajustes): al abrir, al volver a la app y poco después de cada cambio.
@@ -40,24 +43,30 @@ export default function App() {
     const miss = curs.filter(c => !rates.series[c]); if (rates.fetched === today() && !miss.length) return;
     const first = txs.map(t => t.date).sort()[0] ?? today(), d = new Date(first + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 7);
     fetchRates(curs, d.toISOString().slice(0, 10), rates).then(async r => { await st.saveRates(r.rates); setRates(r.rates); }).catch(() => {}); }, [st, curs.join(), txs.length, rates.fetched]);
-  useEffect(() => { openStore().then(async s => { setSt(s); await load(s); }); }, []);
+  useEffect(() => { openStore().then(async s => { setReal(s); await load(s); }); }, []);
   const [unlocked, setUnlocked] = useState(!getPin());
   if (!unlocked) return <Lock onOk={() => setUnlocked(true)} />;
   if (!st) return <div className="app">Cargando…</div>;
-  const ctx = { st, accs, txs, cfg, fx, reload, close: () => setModal(null), sync, auto, ir: (v: string) => setVista(v as Vista) };
+  // Modo ejemplo: otra base de datos con datos inventados; los tuyos no se tocan.
+  const entrarDemo = async () => { const d = await openStore(DEMO_DB); await d.replaceAll(await snapshotDemo(today())); setDemoSt(d); await load(d); setVista("resumen"); setModal(null); };
+  const salirDemo = async () => { setDemoSt(undefined); setModal(null); await load(real!); setVista("resumen"); };
+  const ctx = { st, accs, txs, cfg, fx, reload, close: () => setModal(null), sync, auto, ir: (v: string) => setVista(v as Vista), abrir: (m: Modal) => setModal(m), demo };
+  const primeraVez = !demo && txs.length === 0;
   const T: [Vista, string][] = [["resumen", "Resumen"], ["analisis", "Análisis"], ["inversion", "Inversión"], ["movimientos", "Movimientos"], ["casa", "Casa"]];
   return <div className="app">
-    <div className="top"><h1>💶 Finanzas</h1><div className="icons"><SyncChip sync={sync} cid={cid()} auto={auto} onOpen={() => setModal("ajustes")} />
+    <div className="top"><h1>💶 Finanzas <small className="cap" style={{ fontWeight: 400 }}>v{VERSION}</small></h1>{!demo && <div className="icons"><SyncChip sync={sync} cid={cid()} auto={auto} onOpen={() => setModal("ajustes")} />
       <button className="ib" title="Importar" onClick={() => setModal("importar")}>📥</button>
       <button className="ib" title="Más cuentas" onClick={() => setModal("cuentas")}>🏦</button>
-      <button className="ib" title="Ajustes" onClick={() => setModal("ajustes")}>⚙️</button></div></div>
-    <div className="tabs">{T.map(([v, t]) => <button key={v} className={vista === v ? "on" : ""} onClick={() => setVista(v)}>{t}</button>)}</div>
-    {cfg.mode === "local" && <div className="info">🔒 Tus datos están solo en este dispositivo. Si lo pierdes o borras la app, se pierden: haz una copia cifrada o activa Google Drive en ⚙️ Ajustes.</div>}
-    {vista === "resumen" && <Resumen {...ctx} />}
-    {vista === "analisis" && <Analisis {...ctx} />}
-    {vista === "inversion" && <Inversion {...ctx} />}
-    {vista === "movimientos" && <Movs {...ctx} />}
-    {vista === "casa" && <Casa {...ctx} />}
+      <button className="ib" title="Ajustes" onClick={() => setModal("ajustes")}>⚙️</button></div>}</div>
+    {demo && <div className="warn" style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}><span>🧪 <b>Estás viendo datos de ejemplo.</b> Son inventados y no se mezclan con los tuyos.</span><button className="pri red" onClick={salirDemo}>Salir y usar mis datos</button></div>}
+    {primeraVez ? <Bienvenida {...ctx} onDemo={entrarDemo} /> : <>
+      <div className="tabs">{T.map(([v, t]) => <button key={v} className={vista === v ? "on" : ""} onClick={() => setVista(v)}>{t}</button>)}</div>
+      {!demo && <Recordatorios {...ctx} />}
+      {vista === "resumen" && <Resumen {...ctx} />}
+      {vista === "analisis" && <Analisis {...ctx} />}
+      {vista === "inversion" && <Inversion {...ctx} />}
+      {vista === "movimientos" && <Movs {...ctx} />}
+      {vista === "casa" && <Casa {...ctx} />}</>}
     {modal && <div className="sheet" onClick={() => setModal(null)}><div onClick={e => e.stopPropagation()}>
       {modal === "importar" && <Importar {...ctx} />}{modal === "cuentas" && <Cuentas {...ctx} />}{modal === "ajustes" && <Ajustes {...ctx} />}</div></div>}
   </div>;

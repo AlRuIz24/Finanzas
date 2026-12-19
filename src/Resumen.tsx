@@ -10,11 +10,12 @@ import { cardCycleTotal, holidaySet, investBalance, invMonthGain } from "./finan
 import { Plan } from "./Plan";
 import { useAnalisis } from "./useAnalisis";
 import { GastosPorCategoria } from "./Presupuestos";
+import { TuMes } from "./TuMes";
 
 const semaforo = (p: number) => (p < 75 ? "🟢 Vas bien" : p <= 100 ? "🟠 Cuidado, te acercas al límite" : "🔴 Te has pasado del límite");
 
 export function Resumen({ st, accs, txs, cfg, fx, reload, ir }: Ctx) {
-  const { avisos } = useAnalisis({ accs, txs, cfg });
+  const { avisos, recs } = useAnalisis({ accs, txs, cfg });
   const vals = useVals(st, accs);
   const hoy = today(), months = [...new Set([...txs.map(t => t.date.slice(0, 7)), hoy.slice(0, 7)])].sort().reverse();
   const withData = [...new Set(txs.map(t => t.date.slice(0, 7)))].sort().reverse();
@@ -55,6 +56,7 @@ export function Resumen({ st, accs, txs, cfg, fx, reload, ir }: Ctx) {
         {[...new Set([V, base, ...accs.map(curOf), ...CURRENCIES])].map(c => <option key={c}>{c}</option>)}</select></div></div>
     {sinCambio.length > 0 && <div className="warn" style={{ marginTop: 10 }}>Aún no tengo el cambio de {sinCambio.join(", ")}: hace falta conexión una vez para bajarlo (se guarda), o puedes ponerlo a mano en ⚙️ Ajustes. Mientras tanto esas cuentas se suman sin convertir.</div>}
     {avisos.length > 0 && ir && <div className="warn" style={{ marginTop: 10, display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}><span>🚨 <b>{avisos.length} {avisos.length === 1 ? "aviso" : "avisos"}</b> de gasto raro: {avisos[0].titulo}{avisos.length > 1 ? ` y ${avisos.length - 1} más` : ""}.</span><button className="pri" onClick={() => ir("analisis")}>Ver</button></div>}
+    <TuMes ym={ym} esActual={isNow} gasto={gasto} ingresos={S.ingresos} limite={budget} diasQuedan={dias} porCategoria={S.porCategoria} moneda={V} recs={recs} manuales={cfg.subsManuales ?? []} hoy={hoy} />
     <div className="grid g4" style={{ marginTop: 14 }}>
       <Metric label="💧 Capital líquido" value={eur(liquido, V)} help="Dinero que puedes sacar cuando quieras: suma de las cuentas marcadas como líquidas (se descuenta lo que debes en tarjetas)." cap={`Ahorrado total: ${eur(total, V)}` + (noLiq.length ? ` (incluye ${noLiq.map(r => `${r.a.name} ${eur(cv(r.saldo as number, curOf(r.a)), V)}`).join(", ")})` : "")} />
       <Metric label="⬇️ Ingresos" value={eur(S.ingresos, V)} /><Metric label={cfg.gastoBruto ? "⬆️ Gasto (bruto)" : "⬆️ Gasto (neto)"} help={cfg.gastoBruto ? "Solo cuenta lo que pagas: las devoluciones y los Bizums recibidos NO restan." : "Lo que pagas menos devoluciones y Bizums recibidos con categoría de gasto (por ejemplo, un amigo que te devuelve su parte). Puedes cambiarlo en Ajustes → General."} value={eur(gasto, V)} /><Metric label="🏁 Ahorro del mes" value={eur(S.ahorro, V)} /></div>
