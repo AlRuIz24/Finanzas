@@ -40,3 +40,7 @@ svg.ch{width:100%;height:auto}
 .top .ib{white-space:nowrap}.top h1{white-space:nowrap}.top .icons{display:flex;gap:8px;flex-wrap:nowrap}
 
 .tg{display:inline-block;color:var(--mut);transition:transform .15s}details[open]>summary>span>.tg{transform:rotate(90deg)}
+.paso{display:flex;gap:12px;align-items:flex-start;margin:0 0 14px}
+.num{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--sec);font-weight:700;font-size:.9rem}
+.num.ok{background:var(--okbg);color:var(--green)}
+.ayuda{margin:6px 0 0;padding:8px 10px;background:var(--infobg);border-radius:8px;color:var(--ink)}

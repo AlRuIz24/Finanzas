@@ -7,6 +7,8 @@ import type { SyncState } from "./autosync";
 import type { makeAutoSync } from "./autosync";
 import type { Account, Tx } from "./store";
 
+export const VERSION = "0.15.0";
+
 export const today = () => new Date().toISOString().slice(0, 10);
 
 export function ago(t: number) { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "ahora mismo" : m < 60 ? `hace ${m} min` : `hace ${Math.round(m / 60)} h`; }
@@ -28,7 +30,7 @@ export const PIN_KEY = "finanzas.pin";
 
 export const getPin = () => { try { return JSON.parse(localStorage.getItem(PIN_KEY) ?? "null") as { salt: string; hash: string } | null; } catch { return null; } };
 
-export type Ctx = { st: Store; accs: Account[]; txs: Tx[]; cfg: Settings; fx: Fx; sync?: SyncState; auto?: ReturnType<typeof makeAutoSync> | null; reload: () => Promise<void>; close: () => void; ir?: (vista: string) => void };
+export type Ctx = { st: Store; accs: Account[]; txs: Tx[]; cfg: Settings; fx: Fx; sync?: SyncState; auto?: ReturnType<typeof makeAutoSync> | null; reload: () => Promise<void>; close: () => void; ir?: (vista: string) => void; abrir?: (modal: "importar" | "cuentas" | "ajustes") => void; demo?: boolean };
 
 export const pct = (n: number | null) => (n === null ? "" : n.toFixed(2).replace(".", ",") + " %");
 
@@ -39,7 +41,10 @@ export function useVals(st: Store, accs: Account[], tick = 0) {
 }
 
 export function Metric({ label, value, cap, help }: { label: string; value: string; cap?: string; help?: string }) {
-  return <div className="box"><div className="lab" title={help}>{label}{help ? " ⓘ" : ""}</div><div className="val">{value}</div>{cap && <div className="cap" style={{ marginTop: 6 }}>{cap}</div>}</div>;
+  const [abierta, setAbierta] = useState(false);
+  return <div className="box"><div className="lab" title={help} role={help ? "button" : undefined} tabIndex={help ? 0 : undefined} style={help ? { cursor: "pointer" } : undefined}
+    onClick={() => help && setAbierta(!abierta)} onKeyDown={e => { if (help && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setAbierta(!abierta); } }}>{label}{help ? " ⓘ" : ""}</div>
+    <div className="val">{value}</div>{abierta && help && <div className="cap ayuda">{help}</div>}{cap && <div className="cap" style={{ marginTop: 6 }}>{cap}</div>}</div>;
 }
 
 /** Descarga un archivo generado en el navegador. */

@@ -9,6 +9,7 @@ import { syncNow, exportEncrypted, importEncrypted, restoreReplace, restoreRepla
 import { getPrefs, setPrefs } from "./autosync";
 import { GOOGLE_CLIENT_ID } from "./config";
 import { hashPin } from "./crypto";
+import { marcarCopia } from "./recordatorios";
 import { driveProvider, googleToken } from "./drive";
 import { today, ago, num, CurInput, Sec, PIN_KEY, getPin, type Ctx } from "./ui";
 
@@ -139,7 +140,7 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
 
       <div className="lab" style={{ marginTop: 16 }}><b>3 · Copia en archivo</b> (iCloud Drive, Archivos…)</div>
       <div className="cap">Genera un archivo cifrado y guárdalo donde quieras. Sirve también para pasar tus datos a otro dispositivo.</div>
-      <button className="pri" onClick={() => run(async () => { needPass(); await saveFile(`finanzas-${today()}.finanzas`, await exportEncrypted(st, pass)); return "Copia creada."; })}>Guardar copia cifrada</button>
+      <button className="pri" onClick={() => run(async () => { needPass(); await saveFile(`finanzas-${today()}.finanzas`, await exportEncrypted(st, pass)); marcarCopia(); return "Copia creada."; })}>Guardar copia cifrada</button>
       <label className="l">Añadir los datos de una copia a los que ya tienes</label>
       <input type="file" onChange={e => { const f = e.target.files?.[0]; if (f) run(async () => { needPass(); await importEncrypted(st, await f.text(), pass); await reload(); return "Copia restaurada y fusionada con tus datos."; }); }} />
       <div className="cap">Solo añade o actualiza; no deshace borrados.</div>
