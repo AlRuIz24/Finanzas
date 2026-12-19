@@ -1,5 +1,6 @@
 // Primera vez (aún sin movimientos): qué hacer, paso a paso, o probar con datos de ejemplo.
 import type { Ctx } from "./ui";
+import { PasosCopia } from "./PasosCopia";
 
 export function Bienvenida({ accs, abrir, onDemo }: Ctx & { onDemo: () => void }) {
   const hayCuenta = accs.length > 0;
@@ -8,6 +9,7 @@ export function Bienvenida({ accs, abrir, onDemo }: Ctx & { onDemo: () => void }
   return <div className="box">
     <h2 style={{ margin: "0 0 6px" }}>👋 Bienvenida a tu app de finanzas</h2>
     <p style={{ margin: "0 0 14px" }}>Junta todos tus bancos en un solo sitio <b>sin dar contraseñas</b>: tú descargas el archivo de cada banco y lo subes aquí. Tus datos se quedan en este dispositivo.</p>
+    <div className="info"><b>💾 Importante:</b> tus datos se guardan <b>solo en este dispositivo</b>. Si lo pierdes, lo cambias o desinstalas la app, se pierden. Haz una copia de seguridad en cuanto tengas datos.<PasosCopia abrir={abrir} /></div>
     <Paso n={1} ok={hayCuenta} titulo="Crea tu primera cuenta">
       <div className="cap">Una por cada cuenta o tarjeta que quieras seguir (por ejemplo «Cuenta nómina»).</div>
       {hayCuenta ? <div className="cap">Ya tienes {accs.length} {accs.length === 1 ? "cuenta" : "cuentas"}. Puedes añadir más cuando quieras.</div> : <button className="pri" onClick={() => abrir?.("cuentas")}>🏦 Añadir cuenta</button>}</Paso>
