@@ -24,6 +24,8 @@ export async function toTxs(acc: Account, items: Mov[], owners: string[], rules:
 
 const kindOf = Object.fromEntries(CATEGORIES);
 export const monthOf = (d: string) => d.slice(0, 7);
+/** Un movimiento dividido cuenta como varios (uno por categoría); uno normal, como él mismo. */
+export const partes = (t: Tx): Tx[] => (t.split?.length ? t.split.map(([category, amount], i) => ({ ...t, category, amount, key: `${t.key}#${i}`, split: undefined })) : [t]);
 export type Tipo = "gasto" | "ingreso" | "excluida";
 
 /** Tipo de un movimiento (port de classify): los positivos sin categoría son ingresos, salvo en tarjetas; las inversiones no cuentan. */
@@ -43,8 +45,8 @@ export function monthSummary(txs: Tx[], accs: Account[], ym: string, kinds: Reco
   const [cy, cm] = ym.split("-").map(Number), cyc = new Map<number, [string, string]>();
   if (ciclos) for (const a of accs) if (a.kind === "tarjeta") cyc.set(a.id, cycleBounds(a.cardCycle ?? "natural", cy, cm, ciclos.hol));
   const inPeriod = (t: Tx) => { const r = cyc.get(t.accountId); return r ? t.date >= r[0] && t.date < r[1] : monthOf(t.date) === ym; };
-  for (const t of txs) { if (!inPeriod(t)) continue; const tp = tipoOf(t, kind.get(t.accountId), kinds);
-    if (tp === "ingreso") ingresos += t.amount; else if (tp === "gasto") { if (bruto && t.amount > 0) continue; porCat[t.category] = (porCat[t.category] ?? 0) - t.amount; (detalle[t.category] ??= []).push(t); } }
+  for (const t0 of txs) { if (!inPeriod(t0)) continue; for (const t of partes(t0)) { const tp = tipoOf(t, kind.get(t.accountId), kinds);
+    if (tp === "ingreso") ingresos += t.amount; else if (tp === "gasto") { if (bruto && t.amount > 0) continue; porCat[t.category] = (porCat[t.category] ?? 0) - t.amount; (detalle[t.category] ??= []).push(t); } } }
   const gasto = Object.values(porCat).reduce((a, b) => a + b, 0);
   return { ingresos, gasto, ahorro: ingresos - gasto, porCategoria: Object.entries(porCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]) as [string, number][], detalle };
 }
@@ -97,7 +99,7 @@ export const eur = (n: number, cur = "EUR") => money(n, cur);
 /** Mismos movimientos con el importe pasado a `cur` al cambio de SU día (para sumar cuentas de distintas monedas). Sin cambio conocido, se deja tal cual. */
 export function toView(txs: Tx[], accs: Account[], cur: string, fx: Fx): Tx[] {
   const m = new Map(accs.map(a => [a.id, curOf(a)]));
-  return txs.map(t => { const c = m.get(t.accountId) ?? "EUR"; if (c === cur) return t; const v = fx.conv(t.amount, c, cur, t.date); return v === null ? t : { ...t, amount: v }; });
+  return txs.map(t => { const c = m.get(t.accountId) ?? "EUR"; if (c === cur) return t; const v = fx.conv(t.amount, c, cur, t.date); return v === null ? t : { ...t, amount: v, ...(t.split && t.amount ? { split: t.split.map(([c, a]) => [c, a * v / t.amount] as [string, number]) } : {}) }; });
 }
 /** Saldo de una cuenta convertido a `cur` al cambio de hoy. */
 export function balanceIn(a: Account, txs: Tx[], cur: string, fx: Fx, today = new Date().toISOString().slice(0, 10)): number | null {
