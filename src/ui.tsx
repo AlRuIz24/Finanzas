@@ -28,7 +28,7 @@ export const PIN_KEY = "finanzas.pin";
 
 export const getPin = () => { try { return JSON.parse(localStorage.getItem(PIN_KEY) ?? "null") as { salt: string; hash: string } | null; } catch { return null; } };
 
-export type Ctx = { st: Store; accs: Account[]; txs: Tx[]; cfg: Settings; fx: Fx; sync?: SyncState; auto?: ReturnType<typeof makeAutoSync> | null; reload: () => Promise<void>; close: () => void };
+export type Ctx = { st: Store; accs: Account[]; txs: Tx[]; cfg: Settings; fx: Fx; sync?: SyncState; auto?: ReturnType<typeof makeAutoSync> | null; reload: () => Promise<void>; close: () => void; ir?: (vista: string) => void };
 
 export const pct = (n: number | null) => (n === null ? "" : n.toFixed(2).replace(".", ",") + " %");
 
@@ -40,4 +40,10 @@ export function useVals(st: Store, accs: Account[], tick = 0) {
 
 export function Metric({ label, value, cap, help }: { label: string; value: string; cap?: string; help?: string }) {
   return <div className="box"><div className="lab" title={help}>{label}{help ? " ⓘ" : ""}</div><div className="val">{value}</div>{cap && <div className="cap" style={{ marginTop: 6 }}>{cap}</div>}</div>;
+}
+
+/** Descarga un archivo generado en el navegador. */
+export function descargar(datos: Uint8Array | string, nombre: string, tipo: string) {
+  const url = URL.createObjectURL(new Blob([datos as BlobPart], { type: tipo })), a = document.createElement("a");
+  a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
