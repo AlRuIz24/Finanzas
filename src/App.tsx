@@ -10,6 +10,7 @@ import { makeAutoSync, getPrefs, type SyncState } from "./autosync";
 import { GOOGLE_CLIENT_ID } from "./config";
 import { today, ago, num, CurInput, Sec, getPin, type Ctx } from "./ui";
 import { Ajustes } from "./Ajustes";
+import { Metas, Reparto } from "./Metas";
 import { hashPin } from "./crypto";
 import { driveProvider, googleToken } from "./drive";
 import { bonusPlan, evalBonuses, neededBalances, tierInterest, transferPlan, BONUS_KINDS, BONUS_SHORT, IRPF, type Item } from "./bonus";
@@ -194,11 +195,13 @@ function Plan({ accs, txs, moneda, otras }: { accs: Account[]; txs: Tx[]; moneda
       <div className="cap" style={{ marginTop: 6 }}>Entre paréntesis, lo que cobrarías si cumplieras la condición.</div></div></>;
 }
 
-function Inversion({ st, accs, txs, reload }: Ctx) {
-  const [tick, setTick] = useState(0), vals = useVals(st, accs, tick); const inv = accs.filter(a => a.kind === "inversion");
-  if (!inv.length) return <div className="info">Crea una cuenta de tipo «Inversión» con 🏦 (arriba). Aquí anotarás su valor y verás lo que ganas.</div>;
-  return <><div className="cap" style={{ marginBottom: 12 }}>Las aportaciones salen de los movimientos de la cuenta (importa su extracto). Anota el valor cuando quieras: cada día si te interesa el detalle diario.</div>
-    {inv.map(a => <InvCard key={a.id} a={a} vals={vals[a.id] ?? []} flows={txs.filter(t => t.accountId === a.id)} st={st} onChange={() => { setTick(t => t + 1); reload(); }} />)}</>;
+function Inversion(ctx: Ctx) {
+  const { st, accs, txs, reload } = ctx, [tick, setTick] = useState(0), vals = useVals(st, accs, tick), [sub, setSub] = useState<"inv" | "metas" | "reparto">("inv"); const inv = accs.filter(a => a.kind === "inversion");
+  return <><div className="tabs sub"><button className={sub === "inv" ? "on" : ""} onClick={() => setSub("inv")}>📈 Mis inversiones</button><button className={sub === "metas" ? "on" : ""} onClick={() => setSub("metas")}>🎯 Metas</button><button className={sub === "reparto" ? "on" : ""} onClick={() => setSub("reparto")}>📊 Reparto</button></div>
+    {sub === "metas" && <Metas {...ctx} vals={vals} />}{sub === "reparto" && <Reparto {...ctx} />}
+    {sub === "inv" && (!inv.length ? <div className="info">Crea una cuenta de tipo «Inversión» con 🏦 (arriba). Aquí anotarás su valor y verás lo que ganas.</div>
+      : <><div className="cap" style={{ marginBottom: 12 }}>Las aportaciones salen de los movimientos de la cuenta (importa su extracto). Anota el valor cuando quieras: cada día si te interesa el detalle diario.</div>
+        {inv.map(a => <InvCard key={a.id} a={a} vals={vals[a.id] ?? []} flows={txs.filter(t => t.accountId === a.id)} st={st} onChange={() => { setTick(t => t + 1); reload(); }} />)}</>)}</>;
 }
 
 function Delta({ v, p }: { v: number; p: number | null }) { return <span className={"chip" + (v < 0 ? " neg" : "")}>{v < 0 ? "↓" : "↑"} {p === null ? "" : pct(Math.abs(p))}</span>; }
