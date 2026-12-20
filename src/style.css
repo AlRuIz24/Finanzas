@@ -44,3 +44,15 @@ svg.ch{width:100%;height:auto}
 .num{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--sec);font-weight:700;font-size:.9rem}
 .num.ok{background:var(--okbg);color:var(--green)}
 .ayuda{margin:6px 0 0;padding:8px 10px;background:var(--infobg);border-radius:8px;color:var(--ink)}
+
+/* Barra de pestañas */
+.tabs.main button{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.15}
+.tabs.main .ic{font-size:1.15rem}
+.fab{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:30px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer;z-index:4}
+@media(max-width:760px){
+  .app{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+  .tabs.main{position:fixed;left:0;right:0;bottom:0;margin:0;padding:0 4px env(safe-area-inset-bottom);background:var(--bg);border-top:1px solid var(--line);border-bottom:0;overflow:visible;z-index:4}
+  .tabs.main button{border-bottom:0;border-top:3px solid transparent;margin:0;padding:6px 2px 8px;font-size:.72rem}
+  .tabs.main button.on{border-top-color:var(--acc)}
+}
+@media(min-width:761px){.tabs.main button{flex-direction:row;gap:6px}.fab{bottom:24px}}

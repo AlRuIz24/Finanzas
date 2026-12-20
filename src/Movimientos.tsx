@@ -4,9 +4,10 @@ import { type Store, type Account, type Tx } from "./store";
 import { eur, curOf } from "./model";
 import { allCategories } from "./cats";
 import { today, type Ctx } from "./ui";
+import { useAtras } from "./atras";
 import { CompartirMovimiento } from "./Compartidos";
 
-function TxEditor({ t, accs, st, reload, close, all, cfg }: { t: Tx | null; accs: Account[]; st: Store; reload: () => Promise<void>; close: () => void; all: [string, string][]; cfg: Ctx["cfg"] }) {
+export function TxEditor({ t, accs, st, reload, close, all, cfg }: { t: Tx | null; accs: Account[]; st: Store; reload: () => Promise<void>; close: () => void; all: [string, string][]; cfg: Ctx["cfg"] }) {
   const [f, setF] = useState({ date: t?.date ?? today(), concept: t?.concept ?? "", amount: t ? String(t.amount).replace(".", ",") : "", accountId: t?.accountId ?? accs[0]?.id, category: t?.category ?? "Sin categoría" });
   const [sure, setSure] = useState(false), [err, setErr] = useState("");
   const amount = parseFloat(f.amount.replace(",", ".")), sgn = amount < 0 ? -1 : 1, r2 = (n: number) => Math.round(n * 100) / 100;
@@ -50,6 +51,7 @@ function TxEditor({ t, accs, st, reload, close, all, cfg }: { t: Tx | null; accs
 export function Movs({ accs, txs, st, reload, cfg }: Ctx) {
   const CATS = allCategories(cfg);
   const [edit, setEdit] = useState<Tx | null | "nuevo">(null);
+  useAtras(edit !== null, () => setEdit(null));
   const names = Object.fromEntries(accs.map(a => [a.id, a.name])), curs = Object.fromEntries(accs.map(a => [a.id, curOf(a)])), months = [...new Set(txs.map(t => t.date.slice(0, 7)))].sort().reverse();
   const [q, setQ] = useState(""), [n, setN] = useState(50), [mes, setMes] = useState(""), [acc, setAcc] = useState(0);
   const list = useMemo(() => txs.filter(t => (!mes || t.date.startsWith(mes)) && (!acc || t.accountId === acc) && (!q || (t.concept + t.category + names[t.accountId]).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.date.localeCompare(a.date)), [txs, q, mes, acc]);

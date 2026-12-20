@@ -48,6 +48,6 @@ export async function snapshotDemo(hoy: string): Promise<Snapshot> {
   add(nomina, addDays(hoy, -6), "COMISION MANTENIMIENTO CUENTA", -3);
   const txs: Tx[] = [];
   for (const a of accounts) txs.push(...await toTxs(a, porCuenta[a.id].sort((x, y) => x.date.localeCompare(y.date)), [], RULES));
-  const settings: Settings = { budget: 2300, owners: [], mode: "local", presupuestos: { Supermercado: 350, Restaurantes: 130, Transporte: 120 } };
+  const settings: Settings = { budget: 2300, avanzado: true, owners: [], mode: "local", presupuestos: { Supermercado: 350, Restaurantes: 130, Transporte: 120 } };
   return { v: 1, accounts, txs, vals: [], settings, del: {} };
 }
