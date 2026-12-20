@@ -19,6 +19,7 @@ import { Bienvenida } from "./Bienvenida";
 import { Recordatorios } from "./Recordatorios";
 import { DEMO_DB, snapshotDemo } from "./demo";
 import { leerCompartidos } from "./compartir";
+import { esNativo } from "./nativo";
 import { useAtras } from "./atras";
 import { protegerAlmacen } from "./almacen";
 import { TxEditor } from "./Movimientos";
@@ -36,7 +37,7 @@ export default function App() {
   const [sync, setSync] = useState<SyncState>({ kind: "off" }); const cfgRef = useRef(cfg); cfgRef.current = cfg;
   const cid = () => cfgRef.current.driveClientId?.trim() || GOOGLE_CLIENT_ID;
   const auto = useMemo(() => (st ? makeAutoSync({ store: st, onState: setSync, onDone: () => load(st),
-    enabled: () => { const p = getPrefs(); return cfgRef.current.mode === "drive" && !!cid() && p.auto && !!p.pass; }, pass: () => getPrefs().pass,
+    enabled: () => { const p = getPrefs(); return cfgRef.current.mode === "drive" && !esNativo() && !!cid() && p.auto && !!p.pass; }, pass: () => getPrefs().pass,
     provider: async () => driveProvider(await googleToken(cid(), true)) }) : null), [st]);
   const reload = async (s = st!) => { await load(s); auto?.trigger(); };
   useEffect(() => { if (!auto) return; const w = () => document.visibilityState === "visible" && auto.wake(); document.addEventListener("visibilitychange", w); window.addEventListener("online", w); auto.trigger(1500);

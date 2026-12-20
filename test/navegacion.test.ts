@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { mb, estadoAlmacen, protegerAlmacen } from "../src/almacen";
 import { abrirAtras } from "../src/atras";
+import { esNativo } from "../src/nativo";
 
 describe("almacén", () => {
   it("formatea megabytes", () => {
@@ -19,4 +20,8 @@ describe("botón atrás", () => {
     const cerrar = abrirAtras(() => {});
     expect(cerrar).toBeTypeOf("function");
   });
+});
+
+describe("app de Android", () => {
+  it("en el navegador (tests) no se considera nativa", () => { expect(esNativo()).toBe(false); });
 });

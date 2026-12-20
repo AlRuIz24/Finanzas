@@ -1,4 +1,5 @@
 // Piezas de interfaz compartidas por las pantallas.
+import { esNativo, guardarNativo } from "./nativo";
 import { useEffect, useState } from "react";
 import type { Store, Settings, Valuation } from "./store";
 import type { Fx } from "./fx";
@@ -49,6 +50,7 @@ export function Metric({ label, value, cap, help }: { label: string; value: stri
 
 /** Descarga un archivo generado en el navegador. */
 export function descargar(datos: Uint8Array | string, nombre: string, tipo: string) {
+  if (esNativo()) { guardarNativo(nombre, datos).catch(e => alert("No se pudo guardar el archivo: " + (e as Error).message)); return; }
   const url = URL.createObjectURL(new Blob([datos as BlobPart], { type: tipo })), a = document.createElement("a");
   a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }

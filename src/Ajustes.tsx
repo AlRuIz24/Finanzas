@@ -10,11 +10,13 @@ import { getPrefs, setPrefs } from "./autosync";
 import { GOOGLE_CLIENT_ID } from "./config";
 import { hashPin } from "./crypto";
 import { marcarCopia } from "./recordatorios";
+import { esNativo, guardarNativo } from "./nativo";
 import { estadoAlmacen, protegerAlmacen, mb, type EstadoAlmacen } from "./almacen";
 import { driveProvider, googleToken } from "./drive";
 import { today, ago, num, CurInput, Sec, PIN_KEY, getPin, type Ctx } from "./ui";
 
 export async function saveFile(name: string, text: string) {
+  if (esNativo()) { await guardarNativo(name, text); return; }
   const file = new File([text], name, { type: "application/json" });
   try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if ((e as Error).name === "AbortError") return; }
   const u = URL.createObjectURL(file), el = document.createElement("a"); el.href = u; el.download = name; el.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
@@ -96,7 +98,7 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
   const prefs0 = getPrefs(); const [pass, setPass] = useState(prefs0.pass), [autoOn, setAutoOn] = useState(prefs0.auto); const [cid0, setCid] = useState(cfg.driveClientId ?? ""); const cid = cid0.trim() || GOOGLE_CLIENT_ID; const [msg, setMsg] = useState(""), [msgG, setMsgG] = useState(""), [msgS, setMsgS] = useState(""); const [pin, setPin] = useState("");
   const run = async (f: () => Promise<string>) => { setMsg("Un momento…"); try { setMsg(await f()); } catch (e) { setMsg("⚠️ " + (e as Error).message); } };
   const needPass = () => { if (pass.length < 8) throw new Error("La contraseña de cifrado debe tener al menos 8 caracteres."); };
-  const base = cfg.baseCurrency || "EUR", nFx = Object.keys(cfg.fx ?? {}).length, drive = cfg.mode === "drive";
+  const base = cfg.baseCurrency || "EUR", nFx = Object.keys(cfg.fx ?? {}).length, drive = cfg.mode === "drive" && !esNativo();
   return <><h3 style={{ marginTop: 0 }}>⚙️ Ajustes</h3>
     <div className="cap" style={{ marginBottom: 10 }}>Toca una sección para abrirla. Las cuentas (nombre, moneda, tarjetas, bonificaciones) están en 🏦.</div>
 
@@ -125,7 +127,7 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
       <FxSettings st={st} cfg={cfg} fx={fx} reload={reload} /></Sec>
 
     <Sec id="copia" icon="☁️" title="Copia de seguridad y sincronización" sub={drive ? "Sincronizado con Google Drive" : "Solo en este dispositivo"} open={open} set={setOpen}>
-      <div className={alm.protegido ? "info" : "warn"} style={{ marginBottom: 12 }}>{alm.protegido === null ? "Tus datos están guardados en este dispositivo, dentro del almacenamiento del navegador." : alm.protegido
+      <div className={alm.protegido || esNativo() ? "info" : "warn"} style={{ marginBottom: 12 }}>{esNativo() ? <>📱 <b>Datos en la propia app:</b> se guardan en el almacenamiento privado de esta app, no en el navegador. Se pierden si desinstalas la app o borras sus datos: guarda copias cifradas de vez en cuando.</> : alm.protegido === null ? "Tus datos están guardados en este dispositivo, dentro del almacenamiento del navegador." : alm.protegido
         ? <>🔒 <b>Almacenamiento protegido:</b> el navegador no borrará tus datos por su cuenta si se queda sin espacio. Solo se perderían si borras los datos del sitio o desinstalas la app.</>
         : <>⚠️ <b>Almacenamiento sin proteger:</b> tus datos están en este dispositivo, pero el navegador podría borrarlos si se queda sin espacio. Haz copias de seguridad{" "}<button className="pri" onClick={async () => { await protegerAlmacen(); setAlm(await estadoAlmacen()); }}>Pedir protección</button></>}
         {alm.usado !== undefined && <div className="cap">Ocupan {mb(alm.usado)}.</div>}</div>
@@ -135,8 +137,8 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
 
       <div className="lab" style={{ marginTop: 16 }}><b>2 · Dónde se guardan tus datos</b></div>
       <select value={cfg.mode} onChange={async e => { await st.saveSettings({ ...cfg, mode: e.target.value as Settings["mode"] }); await reload(); }}>
-        <option value="local">Solo en este dispositivo</option><option value="drive">Sincronizar con Google Drive</option></select>
-      {!drive && <div className="warn" style={{ marginTop: 8 }}>Si pierdes el dispositivo o desinstalas la app, perderás tus datos. Haz copias en archivo (punto 3) o activa Google Drive.</div>}
+        <option value="local">Solo en este dispositivo</option>{!esNativo() && <option value="drive">Sincronizar con Google Drive</option>}</select>
+      {!drive && <div className="warn" style={{ marginTop: 8 }}>Si pierdes el dispositivo o desinstalas la app, perderás tus datos. Haz copias en archivo (punto 3){esNativo() ? "." : " o activa Google Drive."}</div>}
       {drive && <>
         {GOOGLE_CLIENT_ID ? <div className="info" style={{ marginTop: 8 }}>Esta app ya trae el acceso a Google configurado: solo tendrás que elegir tu cuenta de Google.</div> : <>
           <div className="info" style={{ marginTop: 8 }}>Para usar Google Drive necesitas crear una vez un «ID de cliente» gratis (guía paso a paso en el archivo GUIA-GOOGLE.md). Cuando Google te pida el <b>origen autorizado</b>, escribe exactamente esto:<br /><code style={{ userSelect: "all", wordBreak: "break-all" }}>{location.origin}</code></div>
