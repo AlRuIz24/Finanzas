@@ -19,10 +19,14 @@ import { Bienvenida } from "./Bienvenida";
 import { Recordatorios } from "./Recordatorios";
 import { DEMO_DB, snapshotDemo } from "./demo";
 import { leerCompartidos } from "./compartir";
+import { useAtras } from "./atras";
+import { protegerAlmacen } from "./almacen";
+import { TxEditor } from "./Movimientos";
+import { allCategories } from "./cats";
 
 type Vista = "resumen" | "analisis" | "inversion" | "movimientos" | "casa";
 
-type Modal = null | "importar" | "cuentas" | "ajustes";
+type Modal = null | "importar" | "cuentas" | "ajustes" | "nuevo";
 
 export default function App() {
   const [real, setReal] = useState<Store>(), [demoSt, setDemoSt] = useState<Store>(); const st = demoSt ?? real; const demo = !!demoSt; const [accs, setAccs] = useState<Account[]>([]); const [txs, setTxs] = useState<Tx[]>([]);
@@ -48,15 +52,29 @@ export default function App() {
   // Archivos compartidos desde otra app (Compartir → Finanzas): se abren directamente en Importar.
   const [compartidos, setCompartidos] = useState<File[]>([]);
   useEffect(() => { if (!real) return; leerCompartidos().then(fs => { if (!fs.length) return; setCompartidos(fs); setModal("importar"); try { history.replaceState(null, "", location.pathname); } catch { /* da igual */ } }); }, [real]);
+  // Botón «Atrás» del móvil: cierra la ventana abierta o vuelve al Resumen (en vez de salirse de la app).
+  const modalRef = useRef(modal); modalRef.current = modal;
+  const cerrarModal = () => { if (modalRef.current === "importar") setCompartidos([]); setModal(null); };
+  useAtras(!!modal, cerrarModal);
+  useAtras(vista !== "resumen", () => setVista("resumen"));
+  // En cuanto hay datos, se le pide al navegador que no los borre por su cuenta.
+  const hayDatos = txs.length > 0;
+  useEffect(() => { if (real && hayDatos) protegerAlmacen(); }, [real, hayDatos]);
   const [unlocked, setUnlocked] = useState(!getPin());
   if (!unlocked) return <Lock onOk={() => setUnlocked(true)} />;
   if (!st) return <div className="app">Cargando…</div>;
   // Modo ejemplo: otra base de datos con datos inventados; los tuyos no se tocan.
   const entrarDemo = async () => { const d = await openStore(DEMO_DB); await d.replaceAll(await snapshotDemo(today())); setDemoSt(d); await load(d); setVista("resumen"); setModal(null); };
   const salirDemo = async () => { setDemoSt(undefined); setModal(null); await load(real!); setVista("resumen"); };
-  const ctx = { st, accs, txs, cfg, fx, reload, close: () => { if (modal === "importar") setCompartidos([]); setModal(null); }, sync, auto, ir: (v: string) => setVista(v as Vista), abrir: (m: Modal) => setModal(m), demo };
+  const ctx = { st, accs, txs, cfg, fx, reload, close: cerrarModal, sync, auto, ir: (v: string) => setVista(v as Vista), abrir: (m: Modal) => setModal(m), demo };
   const primeraVez = !demo && txs.length === 0;
-  const T: [Vista, string][] = [["resumen", "Resumen"], ["analisis", "Análisis"], ["inversion", "Inversión"], ["movimientos", "Movimientos"], ["casa", "Casa"]];
+  // Pestañas: lo básico siempre; Análisis cuando ya hay datos; Inversión y Casa cuando las necesitas (o si las activas en Ajustes).
+  const usaAvanzado = accs.some(a => a.kind === "inversion") || (cfg.prestamos?.length ?? 0) > 0 || (cfg.casa?.gastos.length ?? 0) > 0;
+  const avanzado = cfg.avanzado ?? usaAvanzado, conDatos = txs.length >= 15;
+  const TODAS: [Vista, string, string][] = [["resumen", "🏠", "Resumen"], ["analisis", "📊", "Análisis"], ["inversion", "📈", "Inversión"], ["movimientos", "🧾", "Movimientos"], ["casa", "🏘️", "Casa"]];
+  const visible = (v: Vista) => v === vista || v === "resumen" || v === "movimientos" || (v === "analisis" ? conDatos || avanzado : avanzado);
+  const T = TODAS.filter(([v]) => visible(v));
+  const hayOcultas = T.length < TODAS.length;
   return <div className="app">
     <div className="top"><h1>💶 Finanzas <small className="cap" style={{ fontWeight: 400 }}>v{VERSION}</small></h1>{!demo && <div className="icons"><SyncChip sync={sync} cid={cid()} auto={auto} onOpen={() => setModal("ajustes")} />
       <button className="ib" title="Importar" onClick={() => setModal("importar")}>📥</button>
@@ -64,14 +82,17 @@ export default function App() {
       <button className="ib" title="Ajustes" onClick={() => setModal("ajustes")}>⚙️</button></div>}</div>
     {demo && <div className="warn" style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}><span>🧪 <b>Estás viendo datos de ejemplo.</b> Son inventados y no se mezclan con los tuyos.</span><button className="pri red" onClick={salirDemo}>Salir y usar mis datos</button></div>}
     {primeraVez ? <Bienvenida {...ctx} onDemo={entrarDemo} /> : <>
-      <div className="tabs">{T.map(([v, t]) => <button key={v} className={vista === v ? "on" : ""} onClick={() => setVista(v)}>{t}</button>)}</div>
+      <div className="tabs main" role="tablist">{T.map(([v, ic, t]) => <button key={v} role="tab" aria-selected={vista === v} className={vista === v ? "on" : ""} onClick={() => setVista(v)}><span className="ic">{ic}</span><span>{t}</span></button>)}</div>
       {!demo && <Recordatorios {...ctx} />}
       {vista === "resumen" && <Resumen {...ctx} />}
+      {vista === "resumen" && hayOcultas && conDatos && cfg.avanzado === undefined && !demo && <div className="info" style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}><span style={{ flex: "1 1 240px" }}>🧩 <b>Hay más funciones:</b> Inversión (fondos, metas y reparto) y Casa (gastos compartidos y préstamos).</span><button className="pri" onClick={async () => { await st.saveSettings({ ...cfg, avanzado: true }); await reload(); }}>Mostrar</button></div>}
       {vista === "analisis" && <Analisis {...ctx} />}
       {vista === "inversion" && <Inversion {...ctx} />}
       {vista === "movimientos" && <Movs {...ctx} />}
-      {vista === "casa" && <Casa {...ctx} />}</>}
-    {modal && <div className="sheet" onClick={ctx.close}><div onClick={e => e.stopPropagation()}>
+      {vista === "casa" && <Casa {...ctx} />}
+      {!demo && accs.length > 0 && <button className="fab" title="Añadir un gasto o ingreso" aria-label="Añadir un gasto o ingreso" onClick={() => setModal("nuevo")}>＋</button>}</>}
+    {modal === "nuevo" && <TxEditor cfg={cfg} all={allCategories(cfg)} t={null} accs={accs} st={st} reload={reload} close={cerrarModal} />}
+    {modal && modal !== "nuevo" && <div className="sheet" onClick={ctx.close}><div onClick={e => e.stopPropagation()}>
       {modal === "importar" && <Importar {...ctx} archivos={compartidos} onUsados={() => setCompartidos([])} />}{modal === "cuentas" && <Cuentas {...ctx} />}{modal === "ajustes" && <Ajustes {...ctx} />}</div></div>}
   </div>;
 }

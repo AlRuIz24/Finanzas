@@ -10,6 +10,7 @@ import { getPrefs, setPrefs } from "./autosync";
 import { GOOGLE_CLIENT_ID } from "./config";
 import { hashPin } from "./crypto";
 import { marcarCopia } from "./recordatorios";
+import { estadoAlmacen, protegerAlmacen, mb, type EstadoAlmacen } from "./almacen";
 import { driveProvider, googleToken } from "./drive";
 import { today, ago, num, CurInput, Sec, PIN_KEY, getPin, type Ctx } from "./ui";
 
@@ -89,7 +90,8 @@ function CatSettings({ st, cfg, txs, reload }: { st: Store; cfg: Settings; txs: 
 }
 
 export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
-  const [open, setOpen] = useState("");
+  const [open, setOpen] = useState(""), [alm, setAlm] = useState<EstadoAlmacen>({ protegido: null });
+  useEffect(() => { estadoAlmacen().then(setAlm); }, []);
   const [b, setB] = useState(String(cfg.budget)), [bc, setBc] = useState(cfg.baseCurrency || "EUR"), [gb, setGb] = useState(!!cfg.gastoBruto); const [o, setO] = useState(cfg.owners.join(", "));
   const prefs0 = getPrefs(); const [pass, setPass] = useState(prefs0.pass), [autoOn, setAutoOn] = useState(prefs0.auto); const [cid0, setCid] = useState(cfg.driveClientId ?? ""); const cid = cid0.trim() || GOOGLE_CLIENT_ID; const [msg, setMsg] = useState(""), [msgG, setMsgG] = useState(""), [msgS, setMsgS] = useState(""); const [pin, setPin] = useState("");
   const run = async (f: () => Promise<string>) => { setMsg("Un momento…"); try { setMsg(await f()); } catch (e) { setMsg("⚠️ " + (e as Error).message); } };
@@ -111,6 +113,11 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
       <button className="pri red" onClick={async () => { await st.saveSettings({ ...cfg, gastoBruto: gb, ...(isCode(bc) ? { baseCurrency: bc, viewCurrency: cfg.viewCurrency && cfg.baseCurrency === cfg.viewCurrency ? bc : cfg.viewCurrency } : {}), budget: parseFloat(b.replace(",", ".")) || cfg.budget, owners: o.split(",").map(x => x.trim()).filter(Boolean) }); await reload(); setMsgG("Guardado ✔"); }}>Guardar</button>
       {msgG && <span style={{ marginLeft: 10 }}>{msgG}</span>}</Sec>
 
+    <Sec id="pest" icon="🧩" title="Pestañas" sub={cfg.avanzado === undefined ? "Automático" : cfg.avanzado ? "Todas visibles" : "Solo lo básico"} open={open} set={setOpen}>
+      <div className="cap">Para que la app sea más sencilla, Inversión y Casa (gastos compartidos y préstamos) se muestran cuando las necesitas. Elige qué prefieres:</div>
+      <select value={cfg.avanzado === undefined ? "auto" : cfg.avanzado ? "si" : "no"} onChange={async e => { const v = e.target.value; await st.saveSettings({ ...cfg, avanzado: v === "auto" ? undefined : v === "si" }); await reload(); }}>
+        <option value="auto">Automático (aparecen cuando tienes inversiones, préstamos o gastos compartidos)</option><option value="si">Mostrar siempre todas las pestañas</option><option value="no">Mostrar solo lo básico</option></select></Sec>
+
     <Sec id="cats" icon="🏷️" title="Categorías y reglas" sub={`${(cfg.rules ?? []).length} reglas · ${(cfg.cats ?? []).length} categorías propias`} open={open} set={setOpen}>
       <CatSettings st={st} cfg={cfg} txs={txs} reload={reload} /></Sec>
 
@@ -118,6 +125,10 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
       <FxSettings st={st} cfg={cfg} fx={fx} reload={reload} /></Sec>
 
     <Sec id="copia" icon="☁️" title="Copia de seguridad y sincronización" sub={drive ? "Sincronizado con Google Drive" : "Solo en este dispositivo"} open={open} set={setOpen}>
+      <div className={alm.protegido ? "info" : "warn"} style={{ marginBottom: 12 }}>{alm.protegido === null ? "Tus datos están guardados en este dispositivo, dentro del almacenamiento del navegador." : alm.protegido
+        ? <>🔒 <b>Almacenamiento protegido:</b> el navegador no borrará tus datos por su cuenta si se queda sin espacio. Solo se perderían si borras los datos del sitio o desinstalas la app.</>
+        : <>⚠️ <b>Almacenamiento sin proteger:</b> tus datos están en este dispositivo, pero el navegador podría borrarlos si se queda sin espacio. Haz copias de seguridad{" "}<button className="pri" onClick={async () => { await protegerAlmacen(); setAlm(await estadoAlmacen()); }}>Pedir protección</button></>}
+        {alm.usado !== undefined && <div className="cap">Ocupan {mb(alm.usado)}.</div>}</div>
       <div className="lab"><b>1 · Contraseña de cifrado</b></div>
       <div className="cap">Cifra tus copias. La necesitas en cada dispositivo; si la olvidas, nadie puede recuperar la copia. No se guarda: escríbela aquí cada vez que vayas a copiar, sincronizar o restaurar.</div>
       <input type="password" autoComplete="new-password" value={pass} onChange={e => { setPass(e.target.value); if (autoOn && e.target.value.length >= 8) setPrefs({ auto: true, pass: e.target.value }); }} />
