@@ -8,7 +8,7 @@ import type { SyncState } from "./autosync";
 import type { makeAutoSync } from "./autosync";
 import type { Account, Tx } from "./store";
 
-export const VERSION = "0.16.0";
+export const VERSION = "0.17.0";
 
 export const today = () => new Date().toISOString().slice(0, 10);
 

@@ -11,6 +11,7 @@ import { GOOGLE_CLIENT_ID } from "./config";
 import { hashPin } from "./crypto";
 import { marcarCopia } from "./recordatorios";
 import { esNativo, guardarNativo } from "./nativo";
+import { PAQUETES } from "./paquetes";
 import { estadoAlmacen, protegerAlmacen, mb, type EstadoAlmacen } from "./almacen";
 import { driveProvider, googleToken } from "./drive";
 import { today, ago, num, CurInput, Sec, PIN_KEY, getPin, type Ctx } from "./ui";
@@ -66,8 +67,15 @@ function CatSettings({ st, cfg, txs, reload }: { st: Store; cfg: Settings; txs: 
   const save = async (p: Partial<Settings>) => { await st.saveSettings({ ...cfg, ...p }); await reload(); };
   const cambios = useMemo(() => recategorize(txs, cfg, cfg.owners, todos), [txs, cfg, todos]);
   const KIND = { gasto: "gasto", ingreso: "ingreso", excluida: "no cuenta (traspasos, inversión…)" };
+  const paises = cfg.paises ?? [];
   return <>
-    <div className="lab"><b>Tus reglas</b></div>
+    <div className="lab"><b>Comercios por país</b></div>
+    <div className="cap">La app reconoce de serie los comercios, transportes y suministros de España. Activa otro país para que también reconozca los suyos. Luego podrás aplicarlo a lo ya importado que esté «Sin categoría» (más abajo).</div>
+    <div className="row"><span>🇪🇸 España</span><span className="cap">siempre activo</span></div>
+    {PAQUETES.map(p => <label className="row" key={p.id}><span>{p.bandera} {p.nombre}</span><input type="checkbox" style={{ width: "auto", minHeight: 0 }} checked={paises.includes(p.id)} onChange={e => save({ paises: e.target.checked ? [...paises, p.id] : paises.filter(x => x !== p.id) })} /></label>)}
+    <div className="cap">Próximamente: resto de Europa (Francia, Alemania, Portugal, Italia…).</div>
+
+    <div className="lab" style={{ marginTop: 16 }}><b>Tus reglas</b></div>
     <div className="cap">Si el concepto de un movimiento contiene la palabra, va a esa categoría. Se ignoran mayúsculas y tildes. Tus reglas tienen prioridad sobre las de la app; si varias coinciden, gana la primera de la lista.</div>
     {rules.map((r, i) => <div className="row" key={i}><span>«{r.keyword}» → <b>{r.category}</b></span><button className="ib" style={{ width: 30, height: 30 }} title="Quitar" onClick={() => save({ rules: rules.filter((_, j) => j !== i) })}>✕</button></div>)}
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
