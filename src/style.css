@@ -56,3 +56,8 @@ svg.ch{width:100%;height:auto}
   .tabs.main button.on{border-top-color:var(--acc)}
 }
 @media(min-width:761px){.tabs.main button{flex-direction:row;gap:6px}.fab{bottom:24px}}
+
+/* Premium */
+.lnk{all:unset;cursor:pointer;text-decoration:underline;color:var(--blue)}.lnk:focus-visible{outline:2px solid var(--blue)}
+.candado{border-color:var(--blue)}.candado ul{margin:8px 0;padding-left:20px}.candado .cap{flex-basis:auto}
+.previa{max-height:560px;overflow:hidden;opacity:.6;pointer-events:none;user-select:none;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}

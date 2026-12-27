@@ -38,6 +38,9 @@ export function valorFuturo(cuota: number, n: number, anualPct = 0): number {
   return r === 0 ? cuota * n : cuota * (Math.pow(1 + r, n) - 1) / r;
 }
 
+/** Valor dentro de `n` meses de un dinero que se pone hoy de una vez. */
+export const capitalFuturo = (capital: number, n: number, anualPct = 0) => capital * Math.pow(1 + mensual(anualPct), n);
+
 /** Meses seguidos, contando desde el último, en que se ahorró al menos `necesario`. */
 export function racha(ahorros: number[], necesario: number): number {
   if (necesario <= 0) return 0;

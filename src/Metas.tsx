@@ -1,10 +1,12 @@
 // Inversión → Metas (cuánto ahorrar para llegar a un objetivo) y Reparto (a qué destino va cada euro).
 import { useMemo, useState } from "react";
-import type { Account, Valuation } from "./store";
+import type { Account, Settings, Valuation } from "./store";
 import { balanceIn, curOf, eur, monthSummary, toView } from "./model";
 import { kindsOf } from "./cats";
 import { holidaySet } from "./finance";
-import { cuotaMensual, insignia, mesesHasta, mesesParaLlegar, racha, repartir, valorFuturo, type Destino, type Meta } from "./goals";
+import { cuotaMensual, insignia, mesesHasta, mesesParaLlegar, racha, repartir, valorFuturo, capitalFuturo, type Destino, type Meta } from "./goals";
+import { ImporteEditable } from "./ImporteEditable";
+import { sueldoSegunNominas } from "./numeros";
 import { num, today, type Ctx } from "./ui";
 
 const mesAno = (hoy: string, n: number) => { const d = new Date(hoy + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + n); return d.toLocaleDateString("es-ES", { month: "long", year: "numeric", timeZone: "UTC" }); };
@@ -79,18 +81,28 @@ export function Metas(ctx: Ctx & { vals: Record<number, Valuation[]> }) {
 
 const DEFAULTS: Destino[] = [{ name: "Fondo indexado", pct: 60, rate: 7 }, { name: "Cuenta remunerada", pct: 30, rate: 2.5 }, { name: "Colchón de emergencia", pct: 10, rate: 0 }];
 
+/** Lo que ganas al año y lo que tienes para invertir: se escriben aquí, se guardan y los usa el resto de la app. */
+export function TusNumeros({ st, txs, cfg, reload }: Ctx) {
+  const base = cfg.baseCurrency || "EUR", auto = sueldoSegunNominas(txs), gano = cfg.sueldoAnual ?? auto, tengo = cfg.paraInvertir ?? 0;
+  const guardar = async (p: Partial<Settings>) => { await st.saveSettings({ ...(await st.settings()), ...p }); await reload(); };
+  return <div className="box"><b>✏️ Tus números</b>
+    <div className="grid g2" style={{ margin: 0, gap: 8 }}>
+      <ImporteEditable label="Lo que ganas al año" moneda={base} valor={cfg.sueldoAnual} auto={auto} origen="Calculado con tus nóminas × 12." onSave={n => guardar({ sueldoAnual: n })} />
+      <ImporteEditable label="Dinero que tienes para invertir" moneda={base} valor={cfg.paraInvertir} auto={0} origen="" onSave={n => guardar({ paraInvertir: n })} /></div>
+    {gano > 0 && tengo > 0 && <div className="cap" style={{ marginTop: 6 }}>Lo que tienes para invertir equivale al {(tengo / gano * 100).toFixed(0)} % de lo que ganas en un año. En 📊 Reparto ves a dónde iría.</div>}</div>;
+}
+
 export function Reparto(ctx: Ctx) {
   const { st, cfg, reload } = ctx, base = cfg.baseCurrency || "EUR", E = (n: number) => eur(n, base), A = useAhorros(ctx, base);
-  const ds = cfg.reparto ?? DEFAULTS, [total, setTotal] = useState<string | null>(null), [anos, setAnos] = useState("10");
-  const mes = total === null ? Math.max(0, Math.round(A.media)) : num(total), suma = ds.reduce((s, d) => s + d.pct, 0), eurs = repartir(mes, ds), n = Math.max(1, Math.round(num(anos) * 12));
+  const ds = cfg.reparto ?? DEFAULTS, [anos, setAnos] = useState("10");
+  const auto = Math.max(0, Math.round(A.media)), mes = cfg.ahorroMes ?? auto, tengo = cfg.paraInvertir ?? 0, ya = repartir(tengo, ds), suma = ds.reduce((s, d) => s + d.pct, 0), eurs = repartir(mes, ds), n = Math.max(1, Math.round(num(anos) * 12));
   const save = async (x: Destino[]) => { await st.saveSettings({ ...cfg, reparto: x }); await reload(); };
   const set = (i: number, p: Partial<Destino>) => save(ds.map((d, j) => (j === i ? { ...d, ...p } : d)));
-  const fut = ds.map((d, i) => valorFuturo(eurs[i], n, d.rate ?? 0)), totFut = fut.reduce((a, b) => a + b, 0), aport = mes * n;
+  const fut = ds.map((d, i) => valorFuturo(eurs[i], n, d.rate ?? 0) + capitalFuturo(ya[i], n, d.rate ?? 0)), totFut = fut.reduce((a, b) => a + b, 0), aport = tengo + mes * n;
   return <>
     <div className="box"><b>📊 ¿A qué sitio va cada euro?</b>
-      <div className="cap">Pon cuánto vas a apartar al mes y qué porcentaje va a cada sitio: te digo los euros de cada uno y cuánto tendrías a la larga.</div>
-      <label className="l">Cuánto apartas al mes ({base}){A.hist.length && total === null ? ` · tu ahorro medio reciente es ${E(Math.max(0, A.media))}` : ""}</label>
-      <input inputMode="decimal" style={{ width: 160 }} defaultValue={mes} key={A.media} onBlur={e => setTotal(e.target.value)} /></div>
+      <div className="cap">Reparto el dinero que tienes para invertir (arriba) y lo que apartes cada mes según los porcentajes, y te digo cuánto tendrías a la larga.</div>
+      <ImporteEditable label="Cuánto apartas al mes" moneda={base} valor={cfg.ahorroMes} auto={auto} origen="Tu ahorro medio reciente." onSave={async x => { await st.saveSettings({ ...(await st.settings()), ahorroMes: x }); await reload(); }} /></div>
     <div className="box">
       {ds.map((d, i) => <div key={i + d.name} style={{ padding: "8px 0", borderBottom: "1px solid var(--line)" }}>
         <div style={{ display: "flex", gap: 6 }}><input defaultValue={d.name} onBlur={e => set(i, { name: e.target.value.trim() || d.name })} />
@@ -98,7 +110,7 @@ export function Reparto(ctx: Ctx) {
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
           <span className="cap"><input inputMode="decimal" style={{ width: 70 }} defaultValue={d.pct} key={d.pct} onBlur={e => set(i, { pct: Math.max(0, num(e.target.value)) })} /> %</span>
           <span className="cap">rentab. <input inputMode="decimal" style={{ width: 70 }} defaultValue={d.rate ?? 0} onBlur={e => set(i, { rate: num(e.target.value) })} /> % anual</span>
-          <b className="amt" style={{ marginLeft: "auto" }}>{E(eurs[i])} / mes</b></div></div>)}
+          <b className="amt" style={{ marginLeft: "auto", textAlign: "right" }}>{tengo > 0 && <>{E(ya[i])} ahora<br /></>}{E(eurs[i])} / mes</b></div></div>)}
       <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}><button className="pri" onClick={() => save([...ds, { name: "Nuevo destino", pct: Math.max(0, 100 - suma), rate: 0 }])}>＋ Añadir destino</button>
         {Math.abs(suma - 100) > 0.005 && suma > 0 && <button className="pri" onClick={() => save(ds.map(d => ({ ...d, pct: Math.round(d.pct / suma * 10000) / 100 })))}>Ajustar a 100 %</button>}</div>
       {Math.abs(suma - 100) > 0.005 && <div className="warn" style={{ marginTop: 8 }}>{suma < 100 ? `Te queda por repartir un ${(100 - suma).toFixed(1).replace(".", ",")} %` : `Te pasas un ${(suma - 100).toFixed(1).replace(".", ",")} %`}: ahora mismo reparto proporcionalmente.</div>}</div>
@@ -108,5 +120,5 @@ export function Reparto(ctx: Ctx) {
         <div><div className="lab">Tendrías (estimado)</div><div className="val s">{E(totFut)}</div></div>
         <div><div className="lab">De rentabilidad</div><div className="val s">{E(totFut - aport)}</div></div></div>
       {ds.map((d, i) => <div className="row" key={i}><span>{d.name}</span><span className="amt">{E(fut[i])}</span></div>)}
-      <div className="cap" style={{ marginTop: 6 }}>Estimación con aportación fija a final de cada mes y rentabilidad constante; no es una promesa de resultados.</div></div></>;
+      <div className="cap" style={{ marginTop: 6 }}>Estimación con {tengo > 0 ? "lo que tienes para invertir puesto hoy, " : ""}aportación fija a final de cada mes y rentabilidad constante; no es una promesa de resultados.</div></div></>;
 }

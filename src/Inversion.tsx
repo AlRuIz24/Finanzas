@@ -3,12 +3,13 @@ import { useState } from "react";
 import { type Store, type Account, type Tx, type Valuation } from "./store";
 import { eur, curOf } from "./model";
 import { today, pct, useVals, type Ctx } from "./ui";
-import { Metas, Reparto } from "./Metas";
+import { Metas, Reparto, TusNumeros } from "./Metas";
 import { investSummary, invPeriods } from "./finance";
 
 export function Inversion(ctx: Ctx) {
   const { st, accs, txs, reload } = ctx, [tick, setTick] = useState(0), vals = useVals(st, accs, tick), [sub, setSub] = useState<"inv" | "metas" | "reparto">("inv"); const inv = accs.filter(a => a.kind === "inversion");
   return <><div className="tabs sub"><button className={sub === "inv" ? "on" : ""} onClick={() => setSub("inv")}>📈 Mis inversiones</button><button className={sub === "metas" ? "on" : ""} onClick={() => setSub("metas")}>🎯 Metas</button><button className={sub === "reparto" ? "on" : ""} onClick={() => setSub("reparto")}>📊 Reparto</button></div>
+    {sub !== "metas" && <TusNumeros {...ctx} />}
     {sub === "metas" && <Metas {...ctx} vals={vals} />}{sub === "reparto" && <Reparto {...ctx} />}
     {sub === "inv" && (!inv.length ? <div className="info">Crea una cuenta de tipo «Inversión» con 🏦 (arriba). Aquí anotarás su valor y verás lo que ganas.</div>
       : <><div className="cap" style={{ marginBottom: 12 }}>Las aportaciones salen de los movimientos de la cuenta (importa su extracto). Anota el valor cuando quieras: cada día si te interesa el detalle diario.</div>
@@ -34,7 +35,7 @@ function InvCard({ a, vals, flows, st, onChange }: { a: Account; vals: Valuation
   const [open, setOpen] = useState(true), [d, setD] = useState(today()), [v, setV] = useState("");
   const R = investSummary(vals, flows), P = invPeriods(vals, flows);
   return <div className="box" style={{ padding: 0 }}>
-    <button style={{ all: "unset", cursor: "pointer", display: "block", width: "100%", padding: "12px 16px", fontWeight: 600 }} onClick={() => setOpen(!open)}>{open ? "⌄" : "›"}&nbsp; 📈 {a.name}</button>
+    <button style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "block", width: "100%", padding: "12px 16px", fontWeight: 600 }} onClick={() => setOpen(!open)}>{open ? "⌄" : "›"}&nbsp; 📈 {a.name}</button>
     {open && <div style={{ padding: "0 16px 16px" }}>
       <div className="box">{R.valor === null ? <div className="info" style={{ margin: 0 }}>Aún no hay ningún valor anotado: no puedo calcular el rendimiento. Anota el valor de hoy más abajo.</div> : <>
         <div><b>Rendimiento desde que se conoce el valor</b> (primera valoración: {R.fecha_v0})</div>
@@ -45,7 +46,7 @@ function InvCard({ a, vals, flows, st, onChange }: { a: Account; vals: Valuation
         {R.primera_aport && R.fecha_v0 && R.primera_aport < R.fecha_v0 && <div className="cap" style={{ marginTop: 10 }}>Tienes aportaciones desde el {R.primera_aport}, antes de la primera valoración: de ese tramo no se conoce el rendimiento, pero «ganancia sobre todo lo aportado» sí lo incluye (valor actual − lo aportado).</div>}</>}</div>
       <div className="box"><b>Aportaciones</b> · {R.n} en total · <b>{fmt(R.aportado)}</b> aportado{R.n ? ` · de ${R.primera_aport} a ${R.ultima_aport}` : ""}
         {R.serie.length > 1 && <LineChart serie={R.serie} />}</div>
-      <div className="box"><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 8, alignItems: "end" }}>
+      <div className="box"><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8, alignItems: "end" }}>
         <div><label className="l">Fecha</label><input type="date" value={d} onChange={e => setD(e.target.value)} /></div>
         <div><label className="l">Valor total hoy ({cu})</label><input inputMode="decimal" placeholder="0,00" value={v} onChange={e => setV(e.target.value)} /></div>
         <button className="pri" disabled={!(parseFloat(v.replace(",", ".")) >= 0)} onClick={async () => { await st.setValuations(a.id, [...vals.filter(x => x.date !== d), { date: d, value: parseFloat(v.replace(",", ".")) }]); setV(""); onChange(); }}>Anotar</button></div></div>

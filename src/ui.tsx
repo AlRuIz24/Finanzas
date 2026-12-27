@@ -8,7 +8,7 @@ import type { SyncState } from "./autosync";
 import type { makeAutoSync } from "./autosync";
 import type { Account, Tx } from "./store";
 
-export const VERSION = "0.17.0";
+export const VERSION = "0.18.0";
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
@@ -31,7 +31,7 @@ export const PIN_KEY = "finanzas.pin";
 
 export const getPin = () => { try { return JSON.parse(localStorage.getItem(PIN_KEY) ?? "null") as { salt: string; hash: string } | null; } catch { return null; } };
 
-export type Ctx = { st: Store; accs: Account[]; txs: Tx[]; cfg: Settings; fx: Fx; sync?: SyncState; auto?: ReturnType<typeof makeAutoSync> | null; reload: () => Promise<void>; close: () => void; ir?: (vista: string) => void; abrir?: (modal: "importar" | "cuentas" | "ajustes") => void; demo?: boolean };
+export type Ctx = { st: Store; accs: Account[]; txs: Tx[]; cfg: Settings; fx: Fx; sync?: SyncState; auto?: ReturnType<typeof makeAutoSync> | null; reload: () => Promise<void>; close: () => void; ir?: (vista: string) => void; abrir?: (modal: "importar" | "cuentas" | "ajustes") => void; demo?: boolean; premium?: boolean; probar?: (vista?: string) => void };
 
 export const pct = (n: number | null) => (n === null ? "" : n.toFixed(2).replace(".", ",") + " %");
 

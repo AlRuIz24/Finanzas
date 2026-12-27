@@ -51,3 +51,24 @@ export async function snapshotDemo(hoy: string): Promise<Snapshot> {
   const settings: Settings = { budget: 2300, avanzado: true, owners: [], mode: "local", presupuestos: { Supermercado: 350, Restaurantes: 130, Transporte: 120 } };
   return { v: 1, accounts, txs, vals: [], settings, del: {} };
 }
+
+/** El ejemplo completo: añade inversión, metas, bonificaciones, gastos compartidos y un préstamo, para enseñar también las funciones Premium. */
+export async function snapshotCompleto(hoy: string): Promise<Snapshot> {
+  const s = await snapshotDemo(hoy), fondo = 4, u = Date.now(), vals: Snapshot["vals"] = [], aport: { date: string; concept: string; amount: number; balance: null }[] = [];
+  const cuenta: Account = { id: fondo, name: "Fondo indexado (ejemplo)", kind: "inversion", liquid: false };
+  const valor = [1010, 1172, 1330, 1468];
+  for (let m = -3; m <= 0; m++) {
+    const dia = addMonthsDay(hoy, m, 5), fin = m === 0 ? hoy : addMonthsDay(hoy, m, 28);
+    if (dia <= hoy) aport.push({ date: dia, concept: m === -3 ? "APORTACION INICIAL" : "APORTACION MENSUAL", amount: m === -3 ? 1000 : 150, balance: null });
+    vals.push({ acc: fondo, date: fin, value: valor[m + 3] - (dia > hoy ? 150 : 0), u });
+  }
+  const txs = (await toTxs(cuenta, aport, [], RULES)).map(t => ({ ...t, category: "Inversión (aportación)" }));
+  const accounts = s.accounts.map(a => (a.id === 1 ? { ...a, bonuses: [{ name: "Saldo medio", kind: "saldo_medio" as const, threshold: 3000, amount: 20 }, { name: "Nómina", kind: "nomina" as const, threshold: 0, amount: 15 }] } : a));
+  const d = (n: number) => addDays(hoy, -n);
+  return { ...s, accounts: [...accounts, cuenta], txs: [...s.txs, ...txs], vals, settings: { ...s.settings!, paraInvertir: 3000,
+    metas: [{ id: "viaje", name: "Viaje a Japón", target: 3000, date: addMonthsDay(hoy, 10, 1), saved: 900 }, { id: "colchon", name: "Colchón de emergencia", target: 8000, date: addMonthsDay(hoy, 18, 1), saved: 0, accountId: 2 }],
+    casa: { personas: ["Yo", "Marta"], yo: "Yo", pagos: [], gastos: [
+      { id: "g1", date: d(1), concept: "Compra semanal", amount: 64.2, pagador: "Yo", reparto: "igual", participantes: ["Yo", "Marta"], u },
+      { id: "g2", date: d(2), concept: "Cena", amount: 38, pagador: "Marta", reparto: "igual", participantes: ["Yo", "Marta"], u }] },
+    prestamos: [{ id: "coche", name: "Préstamo del coche", principal: 9000, rate: 5.5, months: 60, start: addMonthsDay(hoy, -14, 10), valor: 8000 }] } };
+}
