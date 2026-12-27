@@ -12,6 +12,7 @@ import { useAnalisis } from "./useAnalisis";
 import { GastosPorCategoria } from "./Presupuestos";
 import { TuMes } from "./TuMes";
 import { Candado } from "./Candado";
+import { ImporteEditable } from "./ImporteEditable";
 
 const semaforo = (p: number) => (p < 75 ? "🟢 Vas bien" : p <= 100 ? "🟠 Cuidado, te acercas al límite" : "🔴 Te has pasado del límite");
 
@@ -68,12 +69,13 @@ export function Resumen(ctx: Ctx) {
     <div className="grid g4" style={{ marginTop: 14 }}>
       <Metric label="💧 Capital líquido" value={eur(liquido, V)} help="Dinero que puedes sacar cuando quieras: suma de las cuentas marcadas como líquidas (se descuenta lo que debes en tarjetas)." cap={`Ahorrado total: ${eur(total, V)}` + (noLiq.length ? ` (incluye ${noLiq.map(r => `${r.a.name} ${eur(cv(r.saldo as number, curOf(r.a)), V)}`).join(", ")})` : "")} />
       <Metric label="⬇️ Ingresos" value={eur(S.ingresos, V)} /><Metric label={cfg.gastoBruto ? "⬆️ Gasto (bruto)" : "⬆️ Gasto (neto)"} help={cfg.gastoBruto ? "Solo cuenta lo que pagas: las devoluciones y los Bizums recibidos NO restan." : "Lo que pagas menos devoluciones y Bizums recibidos con categoría de gasto (por ejemplo, un amigo que te devuelve su parte). Puedes cambiarlo en Ajustes → General."} value={eur(gasto, V)} /><Metric label="🏁 Ahorro del mes" value={eur(S.ahorro, V)} /></div>
-    <div className="box"><b>Límite de gasto de {eur(budget, V)}</b> · {semaforo(pc)} · {pc.toFixed(0)} % gastado
+    {!cfg.budget ? <div className="box"><b>🎯 Ponte un límite de gasto</b><div className="cap">Escribe cuánto quieres gastar como mucho al mes y te diré cuánto te queda y cuánto puedes gastar al día. Es opcional.</div>
+      <ImporteEditable label="Límite al mes" moneda={base} valor={undefined} auto={0} origen="" onSave={async n => { if (!n) return; await st.saveSettings({ ...(await st.settings()), budget: n }); await reload(); }} /></div> : <div className="box"><b>Límite de gasto de {eur(budget, V)}</b> · {semaforo(pc)} · {pc.toFixed(0)} % gastado
       <div className="prog"><i style={{ width: Math.min(100, Math.max(0, pc)) + "%", background: pc > 100 ? "var(--bad)" : pc >= 75 ? "#ffa421" : "var(--blue)" }} /></div>
       <div className="grid g3" style={{ margin: 0 }}>
         <div><div className="lab">Gastado</div><div className="val">{eur(gasto, V)}</div></div>
         <div><div className="lab">{quedan >= 0 ? "Te queda" : "Te has pasado"}</div><div className="val">{eur(Math.abs(quedan), V)}</div></div>
-        <div><div className="lab">{isNow ? `Puedes gastar al día (${dias} días)` : "Media diaria del mes"}</div><div className="val">{eur(isNow ? Math.max(quedan, 0) / dias : gasto / dim, V)}</div></div></div></div>
+        <div><div className="lab">{isNow ? `Puedes gastar al día (${dias} días)` : "Media diaria del mes"}</div><div className="val">{eur(isNow ? Math.max(quedan, 0) / dias : gasto / dim, V)}</div></div></div></div>}
     {cardsHabil.length > 0 && <div className="cap" style={{ margin: "-6px 0 10px" }}>💳 Las compras con tarjeta cuentan por el ciclo de cada tarjeta, no por mes natural: {cardsHabil.map(a => { const c = cardCycleTotal(a, txs, ym, hol); return `${a.name} del ${c.desde.slice(8)}/${c.desde.slice(5, 7)} al ${c.hasta.slice(8)}/${c.hasta.slice(5, 7)} (sin incluir)`; }).join(" · ")}.</div>}
     <div className="tabs sub"><button className={sub === "cuentas" ? "on" : ""} onClick={() => setSub("cuentas")}>🏦 Mis cuentas</button><button className={sub === "ganar" ? "on" : ""} onClick={() => setSub("ganar")}>🎯 Qué hacer para ganar más</button><button className={sub === "gastos" ? "on" : ""} onClick={() => setSub("gastos")}>🛒 En qué gasto</button></div>
     {sub === "ganar" && (premium ? <PlanDe {...ctx} /> : <Candado f="ganar" probar={probar && (() => probar("resumen"))}>{c => <PlanDe {...c} />}</Candado>)}

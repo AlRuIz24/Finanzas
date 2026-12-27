@@ -13,7 +13,10 @@ export interface Valuation { date: string; value: number; u?: number }
 /** `split`: un movimiento repartido entre varias categorías ([categoría, importe con el signo del movimiento]); la suma es el importe. */
 export interface Tx { key: string; accountId: number; date: string; concept: string; amount: number; category: string; split?: [string, number][]; u?: number }
 export interface Settings { budget: number; owners: string[]; mode: "local" | "drive"; driveClientId?: string; baseCurrency?: string; cats?: [string, "gasto" | "ingreso" | "excluida"][]; rules?: { keyword: string; category: string }[]; gastoBruto?: boolean; festivosNac?: boolean; festivos?: string[]; viewCurrency?: string; fx?: Record<string, number>; metas?: Meta[]; reparto?: Destino[]; presupuestos?: Record<string, number>; subsIgnoradas?: string[]; subsManuales?: Manual[]; avisosOcultos?: string[]; minimoSaldo?: number; prestamos?: Prestamo[]; casa?: Casa; avanzado?: boolean; sueldoAnual?: number; paraInvertir?: number; planDinero?: number; ahorroMes?: number; paises?: string[]; u?: number }
-export const DEFAULT_SETTINGS: Settings = { budget: 1727.6, owners: [], mode: "local" };
+/** `budget: 0` = sin límite de gasto: cada persona pone el suyo. */
+export const DEFAULT_SETTINGS: Settings = { budget: 0, owners: [], mode: "local" };
+/** Límite que traía la app hasta la 0.18.1. Solo sirve para que quien ya la usaba sin tocar Ajustes siga viendo lo mismo. */
+const LIMITE_ANTIGUO = 1727.6;
 
 /** Contenido completo para copias y sincronización. */
 export interface Snapshot { v: 1; epoch?: number; accounts: Account[]; txs: Tx[]; vals: { acc: number; date: string; value: number; u: number }[]; settings: Settings | null; del: Record<string, number> }
@@ -150,5 +153,10 @@ export async function openStore(name = "finanzas"): Promise<Store> {
       await done(t);
     },
   };
+  // Primera apertura con esta versión: se fija el límite una sola vez. `u: 0` para que nunca gane a los ajustes de otro dispositivo al sincronizar.
+  if (!(await req(os("kv").get("settings")))) {
+    const budget = (await req(os("accounts").count())) ? LIMITE_ANTIGUO : 0;      // antes de abrir la escritura: una transacción no espera
+    await req(os("kv", true).put({ ...DEFAULT_SETTINGS, budget, u: 0 }, "settings"));
+  }
   return self;
 }

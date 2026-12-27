@@ -1,5 +1,5 @@
 // Pantalla de Ajustes y sus secciones.
-import { importe } from "./numeros";
+import { escribirImporte, importe } from "./numeros";
 import { useEffect, useMemo, useState } from "react";
 import { KEEP_BACKUPS, type BackupInfo, type Store, type Tx, type Settings } from "./store";
 import { eur } from "./model";
@@ -103,7 +103,7 @@ function CatSettings({ st, cfg, txs, reload }: { st: Store; cfg: Settings; txs: 
 export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
   const [open, setOpen] = useState(""), [alm, setAlm] = useState<EstadoAlmacen>({ protegido: null });
   useEffect(() => { estadoAlmacen().then(setAlm); }, []);
-  const [b, setB] = useState(String(cfg.budget)), [bc, setBc] = useState(cfg.baseCurrency || "EUR"), [gb, setGb] = useState(!!cfg.gastoBruto); const [o, setO] = useState(cfg.owners.join(", "));
+  const [b, setB] = useState(cfg.budget ? escribirImporte(cfg.budget) : ""), [bc, setBc] = useState(cfg.baseCurrency || "EUR"), [gb, setGb] = useState(!!cfg.gastoBruto); const [o, setO] = useState(cfg.owners.join(", "));
   const prefs0 = getPrefs(); const [pass, setPass] = useState(prefs0.pass), [autoOn, setAutoOn] = useState(prefs0.auto); const [cid0, setCid] = useState(cfg.driveClientId ?? ""); const cid = cid0.trim() || GOOGLE_CLIENT_ID; const [msg, setMsg] = useState(""), [msgG, setMsgG] = useState(""), [msgS, setMsgS] = useState(""); const [pin, setPin] = useState("");
   const run = async (f: () => Promise<string>) => { setMsg("Un momento…"); try { setMsg(await f()); } catch (e) { setMsg("⚠️ " + (e as Error).message); } };
   const needPass = () => { if (pass.length < 8) throw new Error("La contraseña de cifrado debe tener al menos 8 caracteres."); };
@@ -111,17 +111,17 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
   return <><h3 style={{ marginTop: 0 }}>⚙️ Ajustes</h3>
     <div className="cap" style={{ marginBottom: 10 }}>Toca una sección para abrirla. Las cuentas (nombre, moneda, tarjetas, bonificaciones) están en 🏦.</div>
 
-    <Sec id="general" icon="💶" title="General" sub={`Moneda base ${base} · límite de gasto ${eur(cfg.budget, base)} · gasto ${cfg.gastoBruto ? "bruto" : "neto"}`} open={open} set={setOpen}>
+    <Sec id="general" icon="💶" title="General" sub={`Moneda base ${base} · ${cfg.budget ? `límite de gasto ${eur(cfg.budget, base)}` : "sin límite de gasto"} · gasto ${cfg.gastoBruto ? "bruto" : "neto"}`} open={open} set={setOpen}>
       <label className="l">Moneda base</label><CurInput value={bc} onChange={setBc} />
       <div className="cap">Es la moneda en la que se ve el resumen por defecto y en la que escribes el límite de gasto.</div>
-      <label className="l">Límite de gasto mensual ({bc || "EUR"})</label><input inputMode="decimal" value={b} onChange={e => setB(e.target.value)} />
+      <label className="l">Límite de gasto mensual ({bc || "EUR"})</label><input inputMode="decimal" placeholder="Sin límite" value={b} onChange={e => setB(e.target.value)} />
       <label className="l">Tu nombre en las transferencias (separa varios con coma)</label><input value={o} onChange={e => setO(e.target.value)} />
       <div className="cap">Sirve para reconocer los Bizum y transferencias entre tú y tú.</div>
       <Festivos st={st} cfg={cfg} reload={reload} />
       <label className="l">Cómo contar el gasto</label>
       <select value={gb ? "bruto" : "neto"} onChange={e => setGb(e.target.value === "bruto")}><option value="neto">Neto: resta devoluciones y Bizums que te devuelven</option><option value="bruto">Bruto: solo lo que pagas, sin restar nada</option></select>
       <div className="cap">Ejemplo: pagas una cena de 80 € y tres amigos te hacen Bizum de 20 € cada uno. Neto: gastaste 20 €. Bruto: gastaste 80 €.</div>
-      <button className="pri red" onClick={async () => { await st.saveSettings({ ...cfg, gastoBruto: gb, ...(isCode(bc) ? { baseCurrency: bc, viewCurrency: cfg.viewCurrency && cfg.baseCurrency === cfg.viewCurrency ? bc : cfg.viewCurrency } : {}), budget: importe(b) || cfg.budget, owners: o.split(",").map(x => x.trim()).filter(Boolean) }); await reload(); setMsgG("Guardado ✔"); }}>Guardar</button>
+      <button className="pri red" onClick={async () => { await st.saveSettings({ ...cfg, gastoBruto: gb, ...(isCode(bc) ? { baseCurrency: bc, viewCurrency: cfg.viewCurrency && cfg.baseCurrency === cfg.viewCurrency ? bc : cfg.viewCurrency } : {}), budget: b.trim() ? importe(b) || cfg.budget : 0, owners: o.split(",").map(x => x.trim()).filter(Boolean) }); await reload(); setMsgG("Guardado ✔"); }}>Guardar</button>
       {msgG && <span style={{ marginLeft: 10 }}>{msgG}</span>}</Sec>
 
     <Sec id="pest" icon="🧩" title="Pestañas" sub={cfg.avanzado === undefined ? "Automático" : cfg.avanzado ? "Todas visibles" : "Solo lo básico"} open={open} set={setOpen}>
