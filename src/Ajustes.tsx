@@ -125,9 +125,9 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
       {msgG && <span style={{ marginLeft: 10 }}>{msgG}</span>}</Sec>
 
     <Sec id="pest" icon="🧩" title="Pestañas" sub={cfg.avanzado === undefined ? "Automático" : cfg.avanzado ? "Todas visibles" : "Solo lo básico"} open={open} set={setOpen}>
-      <div className="cap">Para que la app sea más sencilla, Inversión y Casa (gastos compartidos y préstamos) se muestran cuando las necesitas. Elige qué prefieres:</div>
+      <div className="cap">Para que la app sea más sencilla, Ahorro (metas, bonificaciones e inversiones) y Casa (gastos compartidos y préstamos) se muestran cuando las necesitas. Elige qué prefieres:</div>
       <select value={cfg.avanzado === undefined ? "auto" : cfg.avanzado ? "si" : "no"} onChange={async e => { const v = e.target.value; await st.saveSettings({ ...cfg, avanzado: v === "auto" ? undefined : v === "si" }); await reload(); }}>
-        <option value="auto">Automático (aparecen cuando tienes inversiones, préstamos o gastos compartidos)</option><option value="si">Mostrar siempre todas las pestañas</option><option value="no">Mostrar solo lo básico</option></select></Sec>
+        <option value="auto">Automático (aparecen cuando las usas)</option><option value="si">Mostrar siempre todas las pestañas</option><option value="no">Mostrar solo lo básico</option></select></Sec>
 
     <Sec id="cats" icon="🏷️" title="Categorías y reglas" sub={`${(cfg.rules ?? []).length} reglas · ${(cfg.cats ?? []).length} categorías propias`} open={open} set={setOpen}>
       <CatSettings st={st} cfg={cfg} txs={txs} reload={reload} /></Sec>
@@ -175,10 +175,8 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
           <button className="pri" onClick={() => run(async () => { needPass(); if (!cid) throw new Error("Falta el ID de cliente de Google."); if (!window.confirm("Se reemplazará TODO lo de este dispositivo por la copia de Google Drive. ¿Continuar?")) return "Cancelado."; await restoreReplaceFrom(st, driveProvider(await googleToken(cid)), pass); await reload(); return "Restaurado desde Google Drive."; })}>Reemplazar todo con la copia de Google Drive</button>
           <label className="l">O subir lo de este dispositivo a Drive, sustituyendo su copia</label>
           <button className="pri" onClick={() => run(async () => { needPass(); if (!cid) throw new Error("Falta el ID de cliente de Google."); if (!window.confirm("La copia de Google Drive se sustituirá por lo que hay en este dispositivo. ¿Continuar?")) return "Cancelado."; await st.replaceAll(await st.snapshot()); await pushLocal(st, driveProvider(await googleToken(cid)), pass); await reload(); return "Hecho: Drive tiene ahora lo de este dispositivo y los demás lo adoptarán al sincronizar."; })}>Subir esto a Google Drive y sustituir</button></>}</div>
-      {msg && <p>{msg}</p>}</Sec>
-
-    <Sec id="bak" icon="🕘" title="Copias automáticas" sub="Antes de borrar o reemplazar" open={open} set={setOpen}>
-      <BackupList st={st} reload={reload} /></Sec>
+      {msg && <p>{msg}</p>}
+      <details style={{ marginTop: 12 }}><summary>🕘 Copias que la app hace sola antes de borrar o reemplazar</summary><BackupList st={st} reload={reload} /></details></Sec>
 
     <Sec id="seg" icon="🔒" title="Bloqueo de la app" sub={getPin() ? "PIN activo" : "Sin PIN"} open={open} set={setOpen}>
       <div className="cap">{getPin() ? "La app pide PIN al abrirse." : "Sin PIN: cualquiera con tu móvil desbloqueado puede abrirla."}</div>

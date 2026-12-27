@@ -5,9 +5,9 @@ export type Funcion = "ganar" | "analisis" | "inversion" | "casa" | "cuentas" | 
 export const MAX_CUENTAS = 2, MAX_PRESUPUESTOS = 1;
 
 export const FUNCIONES: Record<Funcion, { icono: string; titulo: string; puntos: string[] }> = {
-  ganar: { icono: "🎯", titulo: "Qué hacer para ganar más", puntos: ["Qué saldo medio necesitas en cada banco para cobrar sus bonificaciones", "Qué dinero mover y a qué cuenta", "Tramos de interés, ya descontado el IRPF"] },
+  ganar: { icono: "🎯", titulo: "Bonificaciones e intereses", puntos: [] },
   analisis: { icono: "📊", titulo: "Análisis", puntos: ["Tus ingresos, gastos y patrimonio mes a mes", "Pagos recurrentes y previsión de saldo", "Avisos de gasto raro e informe anual en Excel o PDF"] },
-  inversion: { icono: "📈", titulo: "Inversión y metas", puntos: ["Cuánto ganas de verdad con tus inversiones", "Cuánto ahorrar al mes para llegar a cada meta", "A qué sitio va cada euro y cuánto tendrías a la larga"] },
+  inversion: { icono: "🌱", titulo: "Ahorro e inversión", puntos: ["Qué saldo tener en cada banco para cobrar sus bonificaciones", "Cuánto ganas de verdad con tus inversiones", "Cuánto ahorrar al mes para llegar a cada meta", "A dónde va cada euro y cuánto tendrías a la larga"] },
   casa: { icono: "🏘️", titulo: "Casa", puntos: ["Gastos compartidos: quién debe a quién", "Préstamos e hipoteca, con lo que te queda por pagar", "Cuánto te ahorras si amortizas antes"] },
   cuentas: { icono: "🏦", titulo: "Cuentas ilimitadas", puntos: [] },
   moneda: { icono: "💱", titulo: "Varias monedas", puntos: [] },

@@ -51,7 +51,7 @@ export function TxEditor({ t, accs, st, reload, close, all, cfg }: { t: Tx | nul
 
 export function Movs({ accs, txs, st, reload, cfg }: Ctx) {
   const CATS = allCategories(cfg);
-  const [edit, setEdit] = useState<Tx | null | "nuevo">(null);
+  const [edit, setEdit] = useState<Tx | null>(null);
   useAtras(edit !== null, () => setEdit(null));
   const names = Object.fromEntries(accs.map(a => [a.id, a.name])), curs = Object.fromEntries(accs.map(a => [a.id, curOf(a)])), months = [...new Set(txs.map(t => t.date.slice(0, 7)))].sort().reverse();
   const [q, setQ] = useState(""), [n, setN] = useState(50), [mes, setMes] = useState(""), [acc, setAcc] = useState(0);
@@ -62,8 +62,8 @@ export function Movs({ accs, txs, st, reload, cfg }: Ctx) {
       <select value={mes} onChange={e => setMes(e.target.value)}><option value="">Todos los meses</option>{months.map(m => <option key={m}>{m}</option>)}</select>
       <select value={acc} onChange={e => setAcc(+e.target.value)}><option value={0}>Todas las cuentas</option>{accs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
       <input placeholder="🔍 Buscar…" value={q} onChange={e => setQ(e.target.value)} /></div>
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}><span className="cap">{list.length} movimientos · toca uno para editarlo o eliminarlo</span><button className="pri" onClick={() => setEdit("nuevo")}>＋ Añadir</button></div>
-    {edit && <TxEditor cfg={cfg} all={CATS} t={edit === "nuevo" ? null : edit} accs={accs} st={st} reload={reload} close={() => setEdit(null)} />}
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}><span className="cap">{list.length} movimientos · toca uno para editarlo o eliminarlo</span></div>
+    {edit && <TxEditor cfg={cfg} all={CATS} t={edit} accs={accs} st={st} reload={reload} close={() => setEdit(null)} />}
     <div className="box" style={{ padding: "4px 16px" }}>{list.slice(0, n).map(t => <div className="row" key={t.key} style={{ flexDirection: "column", gap: 2, cursor: "pointer" }} onClick={() => setEdit(t)}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{t.concept || "—"}</span><b className="amt" style={{ color: t.amount > 0 ? "var(--green)" : undefined }}>{eur(t.amount, curs[t.accountId])}</b></div>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }} className="cap"><span>{t.date} · {names[t.accountId]}</span>

@@ -44,7 +44,7 @@ function MetaForm({ ini, accs, base, onSave, onCancel }: { ini: Meta; accs: Acco
 export function Metas(ctx: Ctx & { vals: Record<number, Valuation[]> }) {
   const { st, accs, txs, cfg, fx, reload, vals } = ctx, base = cfg.baseCurrency || "EUR", hoy = today(), E = (n: number) => eur(n, base);
   const A = useAhorros(ctx, base), metas = cfg.metas ?? [];
-  const [edit, setEdit] = useState<string | null>(null), [sure, setSure] = useState(""), [que, setQue] = useState("");
+  const [edit, setEdit] = useState<string | null>(null), [sure, setSure] = useState("");
   const save = async (m: Meta[]) => { await st.saveSettings({ ...cfg, metas: m }); await reload(); setEdit(null); };
   const actual = (m: Meta) => {
     const a = accs.find(x => x.id === m.accountId); if (!a) return m.saved;
@@ -53,7 +53,7 @@ export function Metas(ctx: Ctx & { vals: Record<number, Valuation[]> }) {
   };
   const filas = metas.map(m => { const cur = actual(m), n = mesesHasta(m.date, hoy), p = Math.min(100, Math.max(0, cur / m.target * 100)), hecha = cur >= m.target;
     return { m, cur, n, p, hecha, cuota: cuotaMensual(m.target, cur, n, m.rate) }; });
-  const necesario = filas.reduce((s, f) => s + f.cuota, 0), rac = racha(A.hist, necesario), simula = que === "" ? Math.max(0, Math.round(A.media)) : importe(que);
+  const necesario = filas.reduce((s, f) => s + f.cuota, 0), rac = racha(A.hist, necesario), simula = cfg.ahorroMes ?? Math.max(0, Math.round(A.media));
   const pctMes = necesario ? Math.min(100, Math.max(0, A.esteMes / necesario * 100)) : 0, cubre = necesario ? A.media / necesario * 100 : 0;
   return <>
     {!metas.length && edit === null && <div className="info">Pon una meta (una entrada, un viaje, un colchón…) y te diré <b>cuánto tienes que ahorrar al mes</b> para llegar a tiempo y cómo vas.</div>}
@@ -63,15 +63,13 @@ export function Metas(ctx: Ctx & { vals: Record<number, Valuation[]> }) {
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}><span>Este mes llevas <b>{E(A.esteMes)}</b> {necesario > 0 && <>({pctMes.toFixed(0)} %)</>}</span>
         <span>{rac > 0 ? `🔥 Racha: ${rac} ${rac === 1 ? "mes" : "meses"} cumpliendo` : necesario > 0 ? "🔥 Racha: 0 meses (empieza este)" : ""}</span></div>
       {A.hist.length > 0 && necesario > 0 && <div className="cap" style={{ marginTop: 6 }}>Tu ahorro medio de los últimos {Math.min(3, A.hist.length)} meses es {E(A.media)}: {cubre >= 100 ? "🟢 cubres todas tus metas." : `🟠 cubres el ${Math.max(0, cubre).toFixed(0)} % de lo necesario.`}</div>}</div>}
-    {metas.length > 0 && <div className="box"><label className="l">¿Y si ahorro este importe al mes? ({base}; cada meta por separado)</label>
-      <input inputMode="decimal" style={{ width: 140 }} defaultValue={simula} key={A.media} onBlur={e => setQue(e.target.value)} /></div>}
     {filas.map(({ m, cur, n, p, hecha, cuota }) => edit === m.id ? <MetaForm key={m.id} ini={m} accs={accs} base={base} onCancel={() => setEdit(null)} onSave={x => save(metas.map(y => (y.id === m.id ? x : y)))} /> : <div className="box" key={m.id}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b>{insignia(p)} {m.name}</b><b className="amt">{E(m.target)}</b></div>
       <div className="prog"><i style={{ width: p + "%" }} /></div>
       <div className="cap">{E(cur)} de {E(m.target)} ({p.toFixed(0)} %) · para el {m.date.split("-").reverse().join("/")}{m.rate ? ` · rentabilidad ${m.rate} %` : ""}{m.accountId !== undefined ? ` · saldo de «${accs.find(a => a.id === m.accountId)?.name ?? "cuenta borrada"}»` : ""}</div>
       {hecha ? <div style={{ marginTop: 6 }}>🏆 <b>¡Meta conseguida!</b></div> : n === 0 ? <div className="warn" style={{ marginTop: 6 }}>El plazo ya ha pasado y faltan {E(m.target - cur)}. Cambia la fecha para recalcular.</div>
         : <div style={{ marginTop: 6 }}>👉 Ahorra <b>{E(cuota)}</b> al mes durante {n} {n === 1 ? "mes" : "meses"}{cuota === 0 ? " (la rentabilidad ya te lleva sola)" : ""}.</div>}
-      {!hecha && simula > 0 && (() => { const k = mesesParaLlegar(m.target, cur, simula, m.rate); return <div className="cap" style={{ marginTop: 4 }}>Con {E(simula)} al mes llegarías en {plazo(k)}{k !== Infinity ? ` (${mesAno(hoy, k)})` : ""}{k !== Infinity && n > 0 ? (k <= n ? " ✅ a tiempo" : " ⚠️ tarde") : ""}.</div>; })()}
+      {!hecha && simula > 0 && (() => { const k = mesesParaLlegar(m.target, cur, simula, m.rate); return <div className="cap" style={{ marginTop: 4 }}>Apartando {E(simula)} al mes llegarías en {plazo(k)}{k !== Infinity ? ` (${mesAno(hoy, k)})` : ""}{k !== Infinity && n > 0 ? (k <= n ? " ✅ a tiempo" : " ⚠️ tarde") : ""}.</div>; })()}
       <div style={{ display: "flex", gap: 8, marginTop: 8 }}><button className="pri" onClick={() => setEdit(m.id)}>Editar</button>
         <button className="pri" style={{ color: "var(--bad)" }} onClick={() => { if (sure !== m.id) return setSure(m.id); setSure(""); save(metas.filter(y => y.id !== m.id)); }}>{sure === m.id ? "¿Seguro? Pulsa otra vez" : "Borrar"}</button></div></div>)}
     {edit === "nueva" ? <MetaForm ini={{ id: Date.now().toString(36), name: "", target: 0, date: "", saved: 0 }} accs={accs} base={base} onCancel={() => setEdit(null)} onSave={x => save([...metas, x])} />
@@ -81,15 +79,16 @@ export function Metas(ctx: Ctx & { vals: Record<number, Valuation[]> }) {
 
 const DEFAULTS: Destino[] = [{ name: "Fondo indexado", pct: 60, rate: 7 }, { name: "Cuenta remunerada", pct: 30, rate: 2.5 }, { name: "Colchón de emergencia", pct: 10, rate: 0 }];
 
-/** Lo que ganas al año y lo que tienes para invertir: se escriben aquí, se guardan y los usa el resto de la app. */
-export function TusNumeros({ st, txs, cfg, reload }: Ctx) {
-  const base = cfg.baseCurrency || "EUR", auto = sueldoSegunNominas(txs), gano = cfg.sueldoAnual ?? auto, tengo = cfg.paraInvertir ?? 0;
+/** Los tres importes de los que sale todo lo de Ahorro. Plegado enseña el resumen; al tocarlo se cambian. */
+export function TusNumeros(ctx: Ctx) {
+  const { st, txs, cfg, reload } = ctx, base = cfg.baseCurrency || "EUR", E = (n: number) => eur(n, base), autoG = sueldoSegunNominas(txs), autoM = Math.max(0, Math.round(useAhorros(ctx, base).media));
+  const gano = cfg.sueldoAnual ?? autoG, mes = cfg.ahorroMes ?? autoM, tengo = cfg.paraInvertir ?? 0;
   const guardar = async (p: Partial<Settings>) => { await st.saveSettings({ ...(await st.settings()), ...p }); await reload(); };
-  return <div className="box"><b>✏️ Tus números</b>
-    <div className="grid g2" style={{ margin: 0, gap: 8 }}>
-      <ImporteEditable label="Lo que ganas al año" moneda={base} valor={cfg.sueldoAnual} auto={auto} origen="Calculado con tus nóminas × 12." onSave={n => guardar({ sueldoAnual: n })} />
-      <ImporteEditable label="Dinero que tienes para invertir" moneda={base} valor={cfg.paraInvertir} auto={0} origen="" onSave={n => guardar({ paraInvertir: n })} /></div>
-    {gano > 0 && tengo > 0 && <div className="cap" style={{ marginTop: 6 }}>Lo que tienes para invertir equivale al {(tengo / gano * 100).toFixed(0)} % de lo que ganas en un año. En 📊 Reparto ves a dónde iría.</div>}</div>;
+  return <details className="box numeros"><summary><span><b>✏️ Tus números</b><span className="cap" style={{ display: "block" }}>Ganas {E(gano)} al año · apartas {E(mes)} al mes · {tengo ? `${E(tengo)} para invertir` : "sin dinero para invertir apuntado"}</span></span><span className="lnk">Cambiar</span></summary>
+    <div className="grid g3" style={{ margin: 0, gap: 8 }}>
+      <ImporteEditable label="Lo que ganas al año" moneda={base} valor={cfg.sueldoAnual} auto={autoG} origen="Calculado con tus nóminas × 12." onSave={n => guardar({ sueldoAnual: n })} />
+      <ImporteEditable label="Cuánto apartas al mes" moneda={base} valor={cfg.ahorroMes} auto={autoM} origen="Tu ahorro medio reciente." onSave={n => guardar({ ahorroMes: n })} />
+      <ImporteEditable label="Dinero que tienes para invertir" moneda={base} valor={cfg.paraInvertir} auto={0} origen="" onSave={n => guardar({ paraInvertir: n })} /></div></details>;
 }
 
 export function Reparto(ctx: Ctx) {
@@ -100,9 +99,8 @@ export function Reparto(ctx: Ctx) {
   const set = (i: number, p: Partial<Destino>) => save(ds.map((d, j) => (j === i ? { ...d, ...p } : d)));
   const fut = ds.map((d, i) => valorFuturo(eurs[i], n, d.rate ?? 0) + capitalFuturo(ya[i], n, d.rate ?? 0)), totFut = fut.reduce((a, b) => a + b, 0), aport = tengo + mes * n;
   return <>
-    <div className="box"><b>📊 ¿A qué sitio va cada euro?</b>
-      <div className="cap">Reparto el dinero que tienes para invertir (arriba) y lo que apartes cada mes según los porcentajes, y te digo cuánto tendrías a la larga.</div>
-      <ImporteEditable label="Cuánto apartas al mes" moneda={base} valor={cfg.ahorroMes} auto={auto} origen="Tu ahorro medio reciente." onSave={async x => { await st.saveSettings({ ...(await st.settings()), ahorroMes: x }); await reload(); }} /></div>
+    <div className="box"><b>🧮 ¿A qué sitio va cada euro?</b>
+      <div className="cap">Reparto lo que tienes para invertir{tengo ? ` (${E(tengo)})` : ""} y lo que apartas cada mes ({E(mes)}) según los porcentajes, y te digo cuánto tendrías a la larga.</div></div>
     <div className="box">
       {ds.map((d, i) => <div key={i + d.name} style={{ padding: "8px 0", borderBottom: "1px solid var(--line)" }}>
         <div style={{ display: "flex", gap: 6 }}><input defaultValue={d.name} onBlur={e => set(i, { name: e.target.value.trim() || d.name })} />

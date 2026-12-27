@@ -37,7 +37,7 @@ type Modal = null | "importar" | "cuentas" | "ajustes" | "nuevo";
 
 export default function App() {
   const [real, setReal] = useState<Store>(), [demoSt, setDemoSt] = useState<Store>(); const st = demoSt ?? real; const demo = !!demoSt; const [accs, setAccs] = useState<Account[]>([]); const [txs, setTxs] = useState<Tx[]>([]);
-  const [rates, setRates] = useState<Rates>({ series: {} }); const [cfg, setCfg] = useState<Settings>(DEFAULT_SETTINGS); const [vista, setVista] = useState<Vista>("resumen"); const [modal, setModal] = useState<Modal>(null);
+  const [rates, setRates] = useState<Rates>({ series: {} }); const [cfg, setCfg] = useState<Settings>(DEFAULT_SETTINGS); const [vista, setVista] = useState<Vista>("resumen"); const [sub, setSub] = useState<string | undefined>(); const [modal, setModal] = useState<Modal>(null);
   const load = async (s = st!) => { setAccs(await s.accounts()); setTxs(await s.txs()); setCfg(await s.settings()); setRates(await s.rates()); };
   // Sincronización automática con Google Drive (si la has activado en Ajustes): al abrir, al volver a la app y poco después de cada cambio.
   const [sync, setSync] = useState<SyncState>({ kind: "off" }); const cfgRef = useRef(cfg); cfgRef.current = cfg;
@@ -78,27 +78,27 @@ export default function App() {
   const entrarDemo = async (v = "resumen") => { const d = await openStore(DEMO_DB); await d.replaceAll(await snapshotCompleto(today())); setDemoSt(d); await load(d); setVista(v as Vista); setModal(null); };
   const premium = tienePremium({ activo: PREMIUM_ACTIVO, prueba, demo });
   const salirDemo = async () => { setDemoSt(undefined); setModal(null); await load(real!); setVista("resumen"); };
-  const ctx = { st, accs, txs, cfg, fx, reload, close: cerrarModal, sync, auto, ir: (v: string) => setVista(v as Vista), abrir: (m: Modal) => setModal(m), demo, premium, probar: entrarDemo };
+  const ctx = { st, accs, txs, cfg, fx, reload, close: cerrarModal, sync, auto, ir: (v: string, s?: string) => { setSub(s); setVista(v as Vista); }, tab: sub, abrir: (m: Modal) => setModal(m), demo, premium, probar: entrarDemo };
   const primeraVez = !demo && txs.length === 0;
-  // Pestañas: lo básico siempre; Análisis cuando ya hay datos; Inversión y Casa cuando las necesitas (o si las activas en Ajustes).
-  const usaAvanzado = accs.some(a => a.kind === "inversion") || (cfg.prestamos?.length ?? 0) > 0 || (cfg.casa?.gastos.length ?? 0) > 0;
-  const avanzado = cfg.avanzado ?? usaAvanzado, conDatos = txs.length >= 15;
-  const TODAS: [Vista, string, string][] = [["resumen", "🏠", "Resumen"], ["analisis", "📊", "Análisis"], ["inversion", "📈", "Inversión"], ["movimientos", "🧾", "Movimientos"], ["casa", "🏘️", "Casa"]];
-  const visible = (v: Vista) => v === vista || v === "resumen" || v === "movimientos" || (v === "analisis" ? conDatos || avanzado : avanzado || (!premium && conDatos && cfg.avanzado !== false));
+  // Pestañas: lo básico siempre; Análisis cuando ya hay datos; Ahorro y Casa cuando las necesitas (o si las activas en Ajustes).
+  const usaAhorro = accs.some(a => a.kind === "inversion" || a.tiers?.length || a.bonuses?.length) || (cfg.metas?.length ?? 0) > 0, usaCasa = (cfg.prestamos?.length ?? 0) > 0 || (cfg.casa?.gastos.length ?? 0) > 0;
+  const conDatos = txs.length >= 15, avanzado = (v: Vista) => cfg.avanzado ?? (v === "inversion" ? usaAhorro : v === "casa" ? usaCasa : usaAhorro || usaCasa);
+  const TODAS: [Vista, string, string][] = [["resumen", "🏠", "Resumen"], ["movimientos", "🧾", "Movimientos"], ["analisis", "📊", "Análisis"], ["inversion", "🌱", "Ahorro"], ["casa", "👥", "Casa"]];
+  const visible = (v: Vista) => v === vista || v === "resumen" || v === "movimientos" || (v === "analisis" ? conDatos || avanzado(v) : avanzado(v) || (!premium && conDatos && cfg.avanzado !== false));
   const T = TODAS.filter(([v]) => visible(v));
   const hayOcultas = T.length < TODAS.length;
   return <div className="app">
     <div className="top"><h1 onClick={tocarTitulo}>💶 Finanzas <small className="cap" style={{ fontWeight: 400 }}>v{VERSION}</small></h1>{!demo && <div className="icons"><SyncChip sync={sync} cid={cid()} auto={auto} onOpen={() => setModal("ajustes")} />
       <button className="ib" title="Importar" onClick={() => setModal("importar")}>📥</button>
-      <button className="ib" title="Más cuentas" onClick={() => setModal("cuentas")}>🏦</button>
+      <button className="ib" title="Cuentas" onClick={() => setModal("cuentas")}>🏦</button>
       <button className="ib" title="Ajustes" onClick={() => setModal("ajustes")}>⚙️</button></div>}</div>
     {prueba && !demo && <div className="warn" style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}><span>👁️ <b>Estás viendo la versión gratuita.</b> Es solo una prueba en este dispositivo.</span><button className="pri" onClick={() => ponerPrueba(false)}>Volver a la completa</button></div>}
     {demo && <div className="warn" style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}><span>🧪 <b>Estás viendo datos de ejemplo.</b> Son inventados y no se mezclan con los tuyos.</span><button className="pri red" onClick={salirDemo}>Salir y usar mis datos</button></div>}
     {primeraVez ? <Bienvenida {...ctx} onDemo={() => entrarDemo()} /> : <>
-      <div className="tabs main" role="tablist">{T.map(([v, ic, t]) => <button key={v} role="tab" aria-selected={vista === v} className={vista === v ? "on" : ""} onClick={() => setVista(v)}><span className="ic">{ic}</span><span>{t}{!premium && (v === "analisis" || v === "inversion" || v === "casa") ? " 🔒" : ""}</span></button>)}</div>
+      <div className="tabs main" role="tablist">{T.map(([v, ic, t]) => <button key={v} role="tab" aria-selected={vista === v} className={vista === v ? "on" : ""} onClick={() => { setSub(undefined); setVista(v); }}><span className="ic">{ic}</span><span>{t}{!premium && (v === "analisis" || v === "inversion" || v === "casa") ? " 🔒" : ""}</span></button>)}</div>
       {!demo && <Recordatorios {...ctx} />}
       {vista === "resumen" && <Resumen {...ctx} />}
-      {vista === "resumen" && hayOcultas && conDatos && cfg.avanzado === undefined && !demo && <div className="info" style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}><span style={{ flex: "1 1 240px" }}>🧩 <b>Hay más funciones:</b> Inversión (fondos, metas y reparto) y Casa (gastos compartidos y préstamos).</span><button className="pri" onClick={async () => { await st.saveSettings({ ...cfg, avanzado: true }); await reload(); }}>Mostrar</button></div>}
+      {vista === "resumen" && hayOcultas && conDatos && cfg.avanzado === undefined && !demo && <div className="info" style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}><span style={{ flex: "1 1 240px" }}>🧩 <b>Hay más funciones:</b> Ahorro (metas, bonificaciones de tus bancos e inversiones) y Casa (gastos compartidos y préstamos).</span><button className="pri" onClick={async () => { await st.saveSettings({ ...cfg, avanzado: true }); await reload(); }}>Mostrar</button></div>}
       {vista === "analisis" && (premium ? <Analisis {...ctx} /> : <Candado f="analisis" probar={() => entrarDemo("analisis")}>{c => <Analisis {...c} />}</Candado>)}
       {vista === "inversion" && (premium ? <Inversion {...ctx} /> : <Candado f="inversion" probar={() => entrarDemo("inversion")}>{c => <Inversion {...c} />}</Candado>)}
       {vista === "movimientos" && <Movs {...ctx} />}

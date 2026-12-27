@@ -16,16 +16,15 @@ export function Plan({ accs, txs, moneda, otras, cfg, guardar }: { accs: Account
   const autoSueldo = sueldoSegunNominas(txs), autoDisp = Math.round(Math.max(liquido, 0) * 100) / 100, sueldo = cfg.sueldoAnual ?? autoSueldo, disp = cfg.planDinero ?? autoDisp;
   const items: Item[] = cuentas.map(a => ({ name: a.name, bonuses: a.bonuses ?? [], tiers: a.tiers ?? [], mode: a.tierMode }));
   const R = useMemo(() => (items.length ? bonusPlan(items, disp, sueldo) : null), [JSON.stringify(items), disp, sueldo]);
-  if (!cuentas.length || !R) return <div className="info">Aquí te diré qué sueldo y qué saldos necesitas en cada banco para sacar el máximo. Primero apunta, en 🏦 → cada cuenta → «Bonificaciones y tramos», lo que te da cada banco (por ejemplo, 25 € si tienes un saldo medio de más de 10.000 €).</div>;
+  if (!cuentas.length || !R) return <div className="info">Aquí te diré qué sueldo y qué saldos necesitas en cada banco para sacar el máximo. Primero apunta, en 🏦 (arriba) → cada cuenta → «Intereses y bonificaciones», lo que te da cada banco (por ejemplo, 25 € si tienes un saldo medio de más de 10.000 €).</div>;
   const p = R.plan, targets = Object.fromEntries(cuentas.filter(a => a.name in p.saldos).map(a => [a.name, p.saldos[a.name]]));
   const cur = Object.fromEntries(Object.entries(rep).map(([n, r]) => [n, r.saldoHoy]));
   const need = neededBalances(targets, rep), esteMes = Object.values(need).reduce((a, b) => a + b, 0) <= disp + 1, T = transferPlan(cur, esteMes ? need : targets);
   const rows = cuentas.flatMap(a => evalBonuses(a, txs, ym, hoy).map(r => ({ ...r, cuenta: a.name }))), got = rows.reduce((t, r) => t + r.obtenido, 0), posible = rows.reduce((t, r) => t + r.amount, 0);
   return <>
     {otras.length > 0 && <div className="cap" style={{ marginBottom: 8 }}>El plan solo usa tus cuentas en {moneda} (la moneda base). Quedan fuera: {otras.join(", ")}.</div>}
-    <div className="box"><b>🎯 Plan de bonificaciones: qué sueldo y qué saldos necesitas</b>
+    <div className="box"><b>🎯 Lo máximo que puedes sacar a tus bancos</b><div className="cap">Con lo que ganas al año ({eur(sueldo)}, arriba en «Tus números») y este dinero:</div>
       <div className="grid g2" style={{ margin: "10px 0 0" }}>
-        <ImporteEditable label="Lo que ganas al año" moneda={moneda} valor={cfg.sueldoAnual} auto={autoSueldo} origen="Calculado con tus nóminas × 12." onSave={n => guardar({ sueldoAnual: n })} />
         <ImporteEditable label="Dinero que repartes entre estas cuentas" moneda={moneda} valor={cfg.planDinero} auto={autoDisp} origen="Lo que hay ahora en ellas." onSave={n => guardar({ planDinero: n })} /></div>
       <div className="grid g3" style={{ margin: "14px 0 0" }}>
         <div><div className="lab">Podrías ganar al mes (bruto)</div><div className="val">{eur(p.bruto)}</div></div>

@@ -24,8 +24,6 @@ export function GastosPorCategoria({ S, V, gasto, cfg, st, reload, toV, toBase, 
   };
   if (!cats.length) return <div className="cap">Sin gastos este mes.</div>;
   return <>
-    {S.porCategoria.length > 0 && <div className="box bars">
-      {S.porCategoria.map(([c, v]) => <div className="b" key={c}><span>{c}</span><i style={{ width: (v / S.porCategoria[0][1] * 100) + "%" }} /><span className="amt" style={{ textAlign: "right" }}>{gasto ? (v / gasto * 100).toFixed(0) : 0} %</span></div>)}</div>}
     {nPres === 0 ? <div className="info">💡 Ponle un <b>tope mensual a cada categoría</b> y aquí verás cuánto te queda y cuándo te pasas. Toca una categoría para fijar el suyo{premium ? ", o deja que lo calcule yo con tus últimos meses." : ". La versión gratuita incluye uno."}
       {premium && <div style={{ marginTop: 8 }}><button className="pri red" onClick={sugerir}>✨ Sugerir según mis últimos meses</button></div>}</div>
       : <div className="cap" style={{ margin: "8px 0" }}>Tus presupuestos suman <b>{eur(totPres, V)}</b> al mes{cfg.budget ? <> (tu límite global es {eur(toV(cfg.budget), V)})</> : null}.
@@ -34,7 +32,7 @@ export function GastosPorCategoria({ S, V, gasto, cfg, st, reload, toV, toBase, 
     <div className="box" style={{ padding: "4px 16px" }}>{cats.map(c => { const v = gastado[c] ?? 0, p = pres[c] ? toV(pres[c]) : 0, e = estadoPresupuesto(v, p), det = S.detalle[c] ?? [];
       return <details key={c + ym} style={{ borderBottom: "1px solid var(--line)" }}>
         <summary style={{ display: "block", color: "inherit" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span><span className="tg">▸</span> {p ? e.icon + " " : ""}{c} <span className="cap">({det.length})</span></span><span className="amt">{eur(v, V)}{p ? <span className="cap"> / {eur(p, V)}</span> : ""}</span></div>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span><span className="tg">▸</span> {p ? e.icon + " " : ""}{c} <span className="cap">{gasto && v > 0 ? `${(v / gasto * 100).toFixed(0)} %` : ""}</span></span><span className="amt">{eur(v, V)}{p ? <span className="cap"> / {eur(p, V)}</span> : ""}</span></div>
           {p > 0 && <div className="prog" style={{ margin: "4px 0 6px", height: 6 }}><i style={{ width: Math.min(100, e.pct) + "%", background: e.pct > 100 ? "var(--bad)" : e.pct >= 75 ? "#e69500" : undefined }} /></div>}
         </summary>
         <div style={{ padding: "0 0 8px 12px" }}>

@@ -1,16 +1,17 @@
-// Inversión: tus inversiones, metas de ahorro y reparto.
+// Ahorro: tus inversiones, metas, bonificaciones de los bancos y reparto. «Tus números» está arriba, una sola vez, y lo usan todas.
 import { cantidad } from "./numeros";
 import { useState } from "react";
 import { type Store, type Account, type Tx, type Valuation } from "./store";
 import { eur, curOf } from "./model";
 import { today, pct, useVals, type Ctx } from "./ui";
 import { Metas, Reparto, TusNumeros } from "./Metas";
+import { Plan } from "./Plan";
 import { investSummary, invPeriods } from "./finance";
 
 export function Inversion(ctx: Ctx) {
-  const { st, accs, txs, reload } = ctx, [tick, setTick] = useState(0), vals = useVals(st, accs, tick), [sub, setSub] = useState<"inv" | "metas" | "reparto">("inv"); const inv = accs.filter(a => a.kind === "inversion");
-  return <><div className="tabs sub"><button className={sub === "inv" ? "on" : ""} onClick={() => setSub("inv")}>📈 Mis inversiones</button><button className={sub === "metas" ? "on" : ""} onClick={() => setSub("metas")}>🎯 Metas</button><button className={sub === "reparto" ? "on" : ""} onClick={() => setSub("reparto")}>📊 Reparto</button></div>
-    {sub !== "metas" && <TusNumeros {...ctx} />}
+  const { st, accs, txs, cfg, reload } = ctx, [tick, setTick] = useState(0), vals = useVals(st, accs, tick), [sub, setSub] = useState<"inv" | "metas" | "bonos" | "reparto">(accs.some(a => a.kind === "inversion") ? "inv" : "metas"); const inv = accs.filter(a => a.kind === "inversion"), base = cfg.baseCurrency || "EUR";
+  return <><TusNumeros {...ctx} /><div className="tabs sub"><button className={sub === "inv" ? "on" : ""} onClick={() => setSub("inv")}>📈 Inversiones</button><button className={sub === "metas" ? "on" : ""} onClick={() => setSub("metas")}>🎯 Metas</button><button className={sub === "bonos" ? "on" : ""} onClick={() => setSub("bonos")}>🏦 Bonificaciones</button><button className={sub === "reparto" ? "on" : ""} onClick={() => setSub("reparto")}>🧮 Reparto</button></div>
+    {sub === "bonos" && <Plan accs={accs.filter(a => curOf(a) === base)} txs={txs} moneda={base} otras={accs.filter(a => curOf(a) !== base).map(a => a.name)} cfg={cfg} guardar={async p => { await st.saveSettings({ ...(await st.settings()), ...p }); await reload(); }} />}
     {sub === "metas" && <Metas {...ctx} vals={vals} />}{sub === "reparto" && <Reparto {...ctx} />}
     {sub === "inv" && (!inv.length ? <div className="info">Crea una cuenta de tipo «Inversión» con 🏦 (arriba). Aquí anotarás su valor y verás lo que ganas.</div>
       : <><div className="cap" style={{ marginBottom: 12 }}>Las aportaciones salen de los movimientos de la cuenta (importa su extracto). Anota el valor cuando quieras: cada día si te interesa el detalle diario.</div>

@@ -13,7 +13,7 @@ it("cifra: ni el contenido ni la contraseña aparecen en claro, y una contraseñ
   expect(blob).not.toContain("SECRETO"); expect(blob).not.toContain("clave-buena");
   expect(await decryptJson(blob, "clave-buena")).toEqual({ concept: "SECRETO-MERCADONA" });
   await expect(decryptJson(blob, "otra")).rejects.toBeInstanceOf(WrongPassphrase);
-  await expect(decryptJson(blob.replace(/"ct":"./, '"ct":"A'), "clave-buena")).rejects.toBeInstanceOf(WrongPassphrase);
+  await expect(decryptJson(blob.replace(/"ct":"(.)/, (_, c) => `"ct":"${c === "A" ? "B" : "A"}`), "clave-buena")).rejects.toBeInstanceOf(WrongPassphrase);
 });
 
 it("dos móviles convergen: altas, ediciones, borrados y valoraciones", async () => {
