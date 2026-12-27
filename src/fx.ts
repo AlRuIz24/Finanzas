@@ -49,5 +49,5 @@ export function parseFrankfurter(j: { rates?: Record<string, Record<string, numb
 }
 
 export const money = (n: number, cur = "EUR") => {
-  try { return n.toLocaleString("es-ES", { style: "currency", currency: cur, currencyDisplay: "narrowSymbol" }); } catch { return `${n.toFixed(2)} ${cur}`; }
+  try { return n.toLocaleString("es-ES", { style: "currency", currency: cur, currencyDisplay: "narrowSymbol", useGrouping: "always" } as unknown as Intl.NumberFormatOptions); } catch { return `${n.toFixed(2)} ${cur}`; }
 };

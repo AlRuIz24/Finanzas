@@ -1,6 +1,7 @@
 // Piezas de interfaz compartidas por las pantallas.
 import { esNativo, guardarNativo } from "./nativo";
 import { useEffect, useState } from "react";
+import { Icono } from "./iconos";
 import type { Store, Settings, Valuation } from "./store";
 import type { Fx } from "./fx";
 import { CURRENCIES } from "./fx";
@@ -8,7 +9,7 @@ import type { SyncState } from "./autosync";
 import type { makeAutoSync } from "./autosync";
 import type { Account, Tx } from "./store";
 
-export const VERSION = "0.19.1";
+export const VERSION = "0.20.0";
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
@@ -21,9 +22,9 @@ export function CurInput({ value, onChange, w = 80 }: { value: string; onChange:
 
 export const num = (v: string) => { const n = parseFloat(v.replace(",", ".")); return Number.isFinite(n) ? n : 0; };
 
-export function Sec({ id, icon, title, sub, open, set, children }: { id: string; icon: string; title: string; sub: string; open: string; set: (v: string) => void; children: React.ReactNode }) {
+export function Sec({ id, icon, title, sub, open, set, children }: { id: string; icon: React.ReactNode; title: string; sub: string; open: string; set: (v: string) => void; children: React.ReactNode }) {
   const on = open === id;
-  return <div className="box sec"><button className="sh" aria-expanded={on} onClick={() => set(on ? "" : id)}><span><b>{icon} {title}</b><span className="cap" style={{ display: "block" }}>{sub}</span></span><span>{on ? "⌄" : "›"}</span></button>
+  return <div className="box sec"><button className="sh" aria-expanded={on} onClick={() => set(on ? "" : id)}><span className="si">{typeof icon === "string" ? <Icono n={icon} /> : icon}<span><b>{title}</b><span className="cap" style={{ display: "block" }}>{sub}</span></span></span><Icono n={on ? "abajo" : "derecha"} t={18} /></button>
     {on && <div className="sb">{children}</div>}</div>;
 }
 
@@ -39,13 +40,6 @@ export function useVals(st: Store, accs: Account[], tick = 0) {
   const [v, setV] = useState<Record<number, Valuation[]>>({});
   useEffect(() => { (async () => { const o: Record<number, Valuation[]> = {}; for (const a of accs.filter(x => x.kind === "inversion")) o[a.id] = await st.valuations(a.id); setV(o); })(); }, [accs, tick]);
   return v;
-}
-
-export function Metric({ label, value, cap, help }: { label: string; value: string; cap?: string; help?: string }) {
-  const [abierta, setAbierta] = useState(false);
-  return <div className="box"><div className="lab" title={help} role={help ? "button" : undefined} tabIndex={help ? 0 : undefined} style={help ? { cursor: "pointer" } : undefined}
-    onClick={() => help && setAbierta(!abierta)} onKeyDown={e => { if (help && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setAbierta(!abierta); } }}>{label}{help ? " ⓘ" : ""}</div>
-    <div className="val">{value}</div>{abierta && help && <div className="cap ayuda">{help}</div>}{cap && <div className="cap" style={{ marginTop: 6 }}>{cap}</div>}</div>;
 }
 
 /** Descarga un archivo generado en el navegador. */

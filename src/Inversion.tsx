@@ -9,11 +9,11 @@ import { Plan } from "./Plan";
 import { investSummary, invPeriods } from "./finance";
 
 export function Inversion(ctx: Ctx) {
-  const { st, accs, txs, cfg, reload } = ctx, [tick, setTick] = useState(0), vals = useVals(st, accs, tick), [sub, setSub] = useState<"inv" | "metas" | "bonos" | "reparto">(accs.some(a => a.kind === "inversion") ? "inv" : "metas"); const inv = accs.filter(a => a.kind === "inversion"), base = cfg.baseCurrency || "EUR";
-  return <><TusNumeros {...ctx} /><div className="tabs sub"><button className={sub === "inv" ? "on" : ""} onClick={() => setSub("inv")}>📈 Inversiones</button><button className={sub === "metas" ? "on" : ""} onClick={() => setSub("metas")}>🎯 Metas</button><button className={sub === "bonos" ? "on" : ""} onClick={() => setSub("bonos")}>🏦 Bonificaciones</button><button className={sub === "reparto" ? "on" : ""} onClick={() => setSub("reparto")}>🧮 Reparto</button></div>
+  const { st, accs, txs, cfg, reload } = ctx, [tick, setTick] = useState(0), vals = useVals(st, accs, tick), [sub, setSub] = useState<"inv" | "metas" | "bonos" | "reparto">(ctx.tab === "bonos" ? "bonos" : accs.some(a => a.kind === "inversion") ? "inv" : "metas"); const inv = accs.filter(a => a.kind === "inversion"), base = cfg.baseCurrency || "EUR";
+  return <><TusNumeros {...ctx} /><div className="tabs sub"><button className={sub === "inv" ? "on" : ""} onClick={() => setSub("inv")}>Inversiones</button><button className={sub === "metas" ? "on" : ""} onClick={() => setSub("metas")}>Metas</button><button className={sub === "bonos" ? "on" : ""} onClick={() => setSub("bonos")}>Bonificaciones</button><button className={sub === "reparto" ? "on" : ""} onClick={() => setSub("reparto")}>Reparto</button></div>
     {sub === "bonos" && <Plan accs={accs.filter(a => curOf(a) === base)} txs={txs} moneda={base} otras={accs.filter(a => curOf(a) !== base).map(a => a.name)} cfg={cfg} guardar={async p => { await st.saveSettings({ ...(await st.settings()), ...p }); await reload(); }} />}
     {sub === "metas" && <Metas {...ctx} vals={vals} />}{sub === "reparto" && <Reparto {...ctx} />}
-    {sub === "inv" && (!inv.length ? <div className="info">Crea una cuenta de tipo «Inversión» con 🏦 (arriba). Aquí anotarás su valor y verás lo que ganas.</div>
+    {sub === "inv" && (!inv.length ? <div className="info">Crea una cuenta de tipo «Inversión» en Cuentas (icono del banco, arriba). Aquí anotarás su valor y verás lo que ganas.</div>
       : <><div className="cap" style={{ marginBottom: 12 }}>Las aportaciones salen de los movimientos de la cuenta (importa su extracto). Anota el valor cuando quieras: cada día si te interesa el detalle diario.</div>
         {inv.map(a => <InvCard key={a.id} a={a} vals={vals[a.id] ?? []} flows={txs.filter(t => t.accountId === a.id)} st={st} onChange={() => { setTick(t => t + 1); reload(); }} />)}</>)}</>;
 }
@@ -21,15 +21,15 @@ export function Inversion(ctx: Ctx) {
 function Delta({ v, p }: { v: number; p: number | null }) { return <span className={"chip" + (v < 0 ? " neg" : "")}>{v < 0 ? "↓" : "↑"} {p === null ? "" : pct(Math.abs(p))}</span>; }
 
 function LineChart({ serie }: { serie: { fecha: string; Valor: number | null; Aportado: number }[] }) {
-  const W = 600, H = 220, P = 36, xs = serie.map(x => Date.parse(x.fecha)), x0 = Math.min(...xs), x1 = Math.max(...xs) || x0 + 1;
+  const W = 360, H = 200, P = 40, xs = serie.map(x => Date.parse(x.fecha)), x0 = Math.min(...xs), x1 = Math.max(...xs) || x0 + 1;
   const all = serie.flatMap(x => [x.Aportado, x.Valor ?? x.Aportado]), max = Math.max(...all, 1), min = Math.min(0, ...all);
   const X = (t: number) => P + (x1 === x0 ? 0 : (t - x0) / (x1 - x0)) * (W - P - 8), Y = (v: number) => H - 24 - (v - min) / (max - min || 1) * (H - 40);
   const path = (k: "Valor" | "Aportado") => serie.filter(x => x[k] !== null).map((x, i) => `${i ? "L" : "M"}${X(Date.parse(x.fecha)).toFixed(1)},${Y(x[k] as number).toFixed(1)}`).join(" ");
   return <svg className="ch" viewBox={`0 0 ${W} ${H}`}>
-    {[0, .5, 1].map(f => <g key={f}><line x1={P} x2={W - 8} y1={Y(min + (max - min) * f)} y2={Y(min + (max - min) * f)} stroke="currentColor" opacity=".12" /><text x={P - 4} y={Y(min + (max - min) * f) + 4} textAnchor="end" fontSize="10" fill="currentColor" opacity=".6">{Math.round(min + (max - min) * f)}</text></g>)}
-    <path d={path("Aportado")} fill="none" stroke="#1c83e1" strokeWidth="2" /><path d={path("Valor")} fill="none" stroke="#83c9ff" strokeWidth="2" />
-    <text x={P} y={H - 6} fontSize="10" fill="currentColor" opacity=".6">{serie[0].fecha}</text><text x={W - 8} y={H - 6} textAnchor="end" fontSize="10" fill="currentColor" opacity=".6">{serie[serie.length - 1].fecha}</text>
-    <text x={P + 8} y={12} fontSize="11" fill="#1c83e1">━ Aportado</text><text x={P + 90} y={12} fontSize="11" fill="#83c9ff">━ Valor</text></svg>;
+    {[0, .5, 1].map(f => <g key={f}><line x1={P} x2={W - 8} y1={Y(min + (max - min) * f)} y2={Y(min + (max - min) * f)} stroke="currentColor" opacity=".12" /><text x={P - 4} y={Y(min + (max - min) * f) + 4} textAnchor="end" fontSize="11.5" fill="currentColor" opacity=".6">{Math.round(min + (max - min) * f)}</text></g>)}
+    <path d={path("Aportado")} fill="none" stroke="var(--blue)" strokeWidth="2.5" /><path d={path("Valor")} fill="none" stroke="var(--c-in)" strokeWidth="2.5" />
+    <text x={P} y={H - 6} fontSize="11.5" fill="currentColor" opacity=".6">{serie[0].fecha}</text><text x={W - 8} y={H - 6} textAnchor="end" fontSize="11.5" fill="currentColor" opacity=".6">{serie[serie.length - 1].fecha}</text>
+    <text x={P + 8} y={12} fontSize="11" fill="var(--blue)">━ Aportado</text><text x={P + 96} y={12} fontSize="11" fill="var(--c-in)">━ Valor</text></svg>;
 }
 
 function InvCard({ a, vals, flows, st, onChange }: { a: Account; vals: Valuation[]; flows: Tx[]; st: Store; onChange: () => void }) {
@@ -37,7 +37,7 @@ function InvCard({ a, vals, flows, st, onChange }: { a: Account; vals: Valuation
   const [open, setOpen] = useState(true), [d, setD] = useState(today()), [v, setV] = useState("");
   const R = investSummary(vals, flows), P = invPeriods(vals, flows);
   return <div className="box" style={{ padding: 0 }}>
-    <button style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "block", width: "100%", padding: "12px 16px", fontWeight: 600 }} onClick={() => setOpen(!open)}>{open ? "⌄" : "›"}&nbsp; 📈 {a.name}</button>
+    <button style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "block", width: "100%", padding: "12px 16px", fontWeight: 600 }} onClick={() => setOpen(!open)}>{open ? "⌄" : "›"}&nbsp; {a.name}</button>
     {open && <div style={{ padding: "0 16px 16px" }}>
       <div className="box">{R.valor === null ? <div className="info" style={{ margin: 0 }}>Aún no hay ningún valor anotado: no puedo calcular el rendimiento. Anota el valor de hoy más abajo.</div> : <>
         <div><b>Rendimiento desde que se conoce el valor</b> (primera valoración: {R.fecha_v0})</div>

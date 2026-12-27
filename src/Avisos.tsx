@@ -2,7 +2,7 @@
 import type { Aviso } from "./analisis";
 import type { Ctx } from "./ui";
 
-const ICONO: Record<Aviso["tipo"], string> = { duplicado: "👯", inusual: "📈", comision: "🏷️", subida: "⬆️" };
+const ICONO: Record<Aviso["tipo"], string> = { duplicado: "", inusual: "", comision: "", subida: "" };
 
 export function AvisosPanel({ st, cfg, reload, avisos }: Ctx & { avisos: Aviso[] }) {
   const ocultos = cfg.avisosOcultos ?? [], save = async (v: string[]) => { await st.saveSettings({ ...cfg, avisosOcultos: v }); await reload(); };

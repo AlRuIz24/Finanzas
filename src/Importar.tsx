@@ -26,7 +26,7 @@ export function Importar({ st, accs, txs, cfg, fx, reload, close, archivos, onUs
     const t = await toTxs(acc, items, cfg.owners, allRules(cfg)), d = similarExisting(t, (await st.txs()).filter(x => x.accountId === acc.id));
     if (!off) { setPv(t); setDups(d); setYes(new Set()); } })(); return () => { off = true; }; }, [items, aid]);
   useEffect(() => { if (cola.length && rows === null && accs.length) load(cola[0]); }, [cola]);
-  if (!accs.length) return <p>Primero añade una cuenta con 🏦 (arriba).</p>;
+  if (!accs.length) return <p>Primero añade una cuenta en Cuentas (icono del banco, arriba).</p>;
   const skip = new Set(dups.filter(d => !yes.has(d.i)).map(d => d.i));
   const lab = (i: number | null) => (i === null ? "—" : header[i] || `Columna ${i + 1}`);
   const Sel = ({ k, title }: { k: "date" | "amount" | "debit" | "credit" | "balance"; title: string }) => <div><label className="l">{title}</label>
@@ -57,7 +57,7 @@ export function Importar({ st, accs, txs, cfg, fx, reload, close, archivos, onUs
     if (cola.length) { setHechos(h => [...h, `${cola[0].name}: ${n} movimientos nuevos`]); setCola(c => c.slice(1)); if (cola.length === 1) onUsados?.(); }
   };
   return <><h3>Importar archivo</h3><label className="l">Cuenta</label><select value={aid} onChange={e => { setAid(+e.target.value); setRows(null); setMap(null); setDesde(""); setHasta(""); if (cola.length) load(cola[0], +e.target.value); }}>{accs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-    {cola.length > 0 && <div className="info" style={{ margin: "8px 0" }}>📎 Archivo {hechos.length + 1} de {hechos.length + cola.length}: <b>{cola[0].name}</b>{" "}<button className="pri" onClick={siguiente}>{cola.length > 1 ? "Saltar este archivo" : "No importar este archivo"}</button></div>}
+    {cola.length > 0 && <div className="info" style={{ margin: "8px 0" }}>Archivo {hechos.length + 1} de {hechos.length + cola.length}: <b>{cola[0].name}</b>{" "}<button className="pri" onClick={siguiente}>{cola.length > 1 ? "Saltar este archivo" : "No importar este archivo"}</button></div>}
     {hechos.length > 0 && <div className="cap" style={{ margin: "4px 0" }}>✅ Ya importados: {hechos.join(" · ")}</div>}
     {!cola.length && <><label className="l">Archivo del banco (.csv, .xls o .xlsx). Puedes elegir varios a la vez.</label><input type="file" multiple accept=".csv,.xls,.xlsx" key={String(rows === null) + aid} onChange={e => { const fs = [...(e.target.files ?? [])]; if (fs.length > 1) setCola(fs); else if (fs[0]) load(fs[0]); }} /></>}
     {auto && rows && <div className="cap" style={{ margin: "4px 0" }}>{auto}</div>}

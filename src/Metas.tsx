@@ -57,23 +57,23 @@ export function Metas(ctx: Ctx & { vals: Record<number, Valuation[]> }) {
   const pctMes = necesario ? Math.min(100, Math.max(0, A.esteMes / necesario * 100)) : 0, cubre = necesario ? A.media / necesario * 100 : 0;
   return <>
     {!metas.length && edit === null && <div className="info">Pon una meta (una entrada, un viaje, un colchón…) y te diré <b>cuánto tienes que ahorrar al mes</b> para llegar a tiempo y cómo vas.</div>}
-    {metas.length > 0 && <div className="box"><b>🎮 Tu reto de este mes</b>
+    {metas.length > 0 && <div className="box"><b>Tu reto de este mes</b>
       <div className="cap">Para llegar a todas tus metas a tiempo necesitas ahorrar <b>{E(necesario)}</b> al mes. Ahorro = ingresos − gasto del mes, como en Resumen.</div>
       <div className="prog"><i style={{ width: pctMes + "%" }} /></div>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}><span>Este mes llevas <b>{E(A.esteMes)}</b> {necesario > 0 && <>({pctMes.toFixed(0)} %)</>}</span>
-        <span>{rac > 0 ? `🔥 Racha: ${rac} ${rac === 1 ? "mes" : "meses"} cumpliendo` : necesario > 0 ? "🔥 Racha: 0 meses (empieza este)" : ""}</span></div>
+        <span>{rac > 0 ? `Racha: ${rac} ${rac === 1 ? "mes" : "meses"} cumpliendo` : necesario > 0 ? "Racha: 0 meses (empieza este)" : ""}</span></div>
       {A.hist.length > 0 && necesario > 0 && <div className="cap" style={{ marginTop: 6 }}>Tu ahorro medio de los últimos {Math.min(3, A.hist.length)} meses es {E(A.media)}: {cubre >= 100 ? "🟢 cubres todas tus metas." : `🟠 cubres el ${Math.max(0, cubre).toFixed(0)} % de lo necesario.`}</div>}</div>}
     {filas.map(({ m, cur, n, p, hecha, cuota }) => edit === m.id ? <MetaForm key={m.id} ini={m} accs={accs} base={base} onCancel={() => setEdit(null)} onSave={x => save(metas.map(y => (y.id === m.id ? x : y)))} /> : <div className="box" key={m.id}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b>{insignia(p)} {m.name}</b><b className="amt">{E(m.target)}</b></div>
       <div className="prog"><i style={{ width: p + "%" }} /></div>
       <div className="cap">{E(cur)} de {E(m.target)} ({p.toFixed(0)} %) · para el {m.date.split("-").reverse().join("/")}{m.rate ? ` · rentabilidad ${m.rate} %` : ""}{m.accountId !== undefined ? ` · saldo de «${accs.find(a => a.id === m.accountId)?.name ?? "cuenta borrada"}»` : ""}</div>
-      {hecha ? <div style={{ marginTop: 6 }}>🏆 <b>¡Meta conseguida!</b></div> : n === 0 ? <div className="warn" style={{ marginTop: 6 }}>El plazo ya ha pasado y faltan {E(m.target - cur)}. Cambia la fecha para recalcular.</div>
-        : <div style={{ marginTop: 6 }}>👉 Ahorra <b>{E(cuota)}</b> al mes durante {n} {n === 1 ? "mes" : "meses"}{cuota === 0 ? " (la rentabilidad ya te lleva sola)" : ""}.</div>}
+      {hecha ? <div style={{ marginTop: 6 }}><b>¡Meta conseguida!</b></div> : n === 0 ? <div className="warn" style={{ marginTop: 6 }}>El plazo ya ha pasado y faltan {E(m.target - cur)}. Cambia la fecha para recalcular.</div>
+        : <div style={{ marginTop: 6 }}>Ahorra <b>{E(cuota)}</b> al mes durante {n} {n === 1 ? "mes" : "meses"}{cuota === 0 ? " (la rentabilidad ya te lleva sola)" : ""}.</div>}
       {!hecha && simula > 0 && (() => { const k = mesesParaLlegar(m.target, cur, simula, m.rate); return <div className="cap" style={{ marginTop: 4 }}>Apartando {E(simula)} al mes llegarías en {plazo(k)}{k !== Infinity ? ` (${mesAno(hoy, k)})` : ""}{k !== Infinity && n > 0 ? (k <= n ? " ✅ a tiempo" : " ⚠️ tarde") : ""}.</div>; })()}
       <div style={{ display: "flex", gap: 8, marginTop: 8 }}><button className="pri" onClick={() => setEdit(m.id)}>Editar</button>
         <button className="pri" style={{ color: "var(--bad)" }} onClick={() => { if (sure !== m.id) return setSure(m.id); setSure(""); save(metas.filter(y => y.id !== m.id)); }}>{sure === m.id ? "¿Seguro? Pulsa otra vez" : "Borrar"}</button></div></div>)}
     {edit === "nueva" ? <MetaForm ini={{ id: Date.now().toString(36), name: "", target: 0, date: "", saved: 0 }} accs={accs} base={base} onCancel={() => setEdit(null)} onSave={x => save([...metas, x])} />
-      : <button className="pri red" onClick={() => setEdit("nueva")}>➕ Nueva meta</button>}
+      : <button className="pri red" onClick={() => setEdit("nueva")}>Nueva meta</button>}
     <div className="cap" style={{ marginTop: 10 }}>Es un cálculo orientativo: supone una aportación fija a final de cada mes y una rentabilidad constante, que en la realidad no está garantizada.</div></>;
 }
 
@@ -84,7 +84,7 @@ export function TusNumeros(ctx: Ctx) {
   const { st, txs, cfg, reload } = ctx, base = cfg.baseCurrency || "EUR", E = (n: number) => eur(n, base), pagas = cfg.pagas ?? 12, autoG = sueldoSegunNominas(txs, pagas), autoM = Math.max(0, Math.round(useAhorros(ctx, base).media));
   const gano = cfg.sueldoAnual ?? autoG, mes = cfg.ahorroMes ?? autoM, tengo = cfg.paraInvertir ?? 0;
   const guardar = async (p: Partial<Settings>) => { await st.saveSettings({ ...(await st.settings()), ...p }); await reload(); };
-  return <details className="box numeros"><summary><span><b>✏️ Tus números</b><span className="cap" style={{ display: "block" }}>Ganas {E(gano)} al año en {pagas} pagas · apartas {E(mes)} al mes · {tengo ? `${E(tengo)} para invertir` : "sin dinero para invertir apuntado"}</span></span><span className="lnk">Cambiar</span></summary>
+  return <details className="box numeros"><summary><span><b>Tus números</b><span className="cap" style={{ display: "block" }}>Ganas {E(gano)} al año en {pagas} pagas · apartas {E(mes)} al mes · {tengo ? `${E(tengo)} para invertir` : "sin dinero para invertir apuntado"}</span></span><span className="lnk">Cambiar</span></summary>
     <div className="grid g2" style={{ margin: 0, gap: 8 }}>
       <div><label className="l" htmlFor="pagas">En cuántas pagas cobras</label>
         <select id="pagas" value={pagas} onChange={e => guardar({ pagas: +e.target.value })}><option value={12}>12 pagas (extras prorrateadas)</option><option value={13}>13 pagas</option><option value={14}>14 pagas (dos extras)</option><option value={15}>15 pagas</option><option value={16}>16 pagas</option></select>
@@ -102,20 +102,20 @@ export function Reparto(ctx: Ctx) {
   const set = (i: number, p: Partial<Destino>) => save(ds.map((d, j) => (j === i ? { ...d, ...p } : d)));
   const fut = ds.map((d, i) => valorFuturo(eurs[i], n, d.rate ?? 0) + capitalFuturo(ya[i], n, d.rate ?? 0)), totFut = fut.reduce((a, b) => a + b, 0), aport = tengo + mes * n;
   return <>
-    <div className="box"><b>🧮 ¿A qué sitio va cada euro?</b>
+    <div className="box"><b>¿A qué sitio va cada euro?</b>
       <div className="cap">Reparto lo que tienes para invertir{tengo ? ` (${E(tengo)})` : ""} y lo que apartas cada mes ({E(mes)}) según los porcentajes, y te digo cuánto tendrías a la larga.</div></div>
     <div className="box">
       {ds.map((d, i) => <div key={i + d.name} style={{ padding: "8px 0", borderBottom: "1px solid var(--line)" }}>
         <div style={{ display: "flex", gap: 6 }}><input defaultValue={d.name} onBlur={e => set(i, { name: e.target.value.trim() || d.name })} />
           <button className="ib" style={{ width: 34, height: 34 }} title="Quitar" onClick={() => save(ds.filter((_, j) => j !== i))}>✕</button></div>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
-          <span className="cap"><input inputMode="decimal" style={{ width: 70 }} defaultValue={d.pct} key={d.pct} onBlur={e => set(i, { pct: Math.max(0, num(e.target.value)) })} /> %</span>
-          <span className="cap">rentab. <input inputMode="decimal" style={{ width: 70 }} defaultValue={d.rate ?? 0} onBlur={e => set(i, { rate: num(e.target.value) })} /> % anual</span>
+          <span className="cap"><input inputMode="decimal" style={{ width: 70 }} defaultValue={String(d.pct).replace(".", ",")} key={d.pct} onBlur={e => set(i, { pct: Math.max(0, num(e.target.value)) })} /> %</span>
+          <span className="cap">rentab. <input inputMode="decimal" style={{ width: 70 }} defaultValue={String(d.rate ?? 0).replace(".", ",")} onBlur={e => set(i, { rate: num(e.target.value) })} /> % anual</span>
           <b className="amt" style={{ marginLeft: "auto", textAlign: "right" }}>{tengo > 0 && <>{E(ya[i])} ahora<br /></>}{E(eurs[i])} / mes</b></div></div>)}
       <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}><button className="pri" onClick={() => save([...ds, { name: "Nuevo destino", pct: Math.max(0, 100 - suma), rate: 0 }])}>＋ Añadir destino</button>
         {Math.abs(suma - 100) > 0.005 && suma > 0 && <button className="pri" onClick={() => save(ds.map(d => ({ ...d, pct: Math.round(d.pct / suma * 10000) / 100 })))}>Ajustar a 100 %</button>}</div>
       {Math.abs(suma - 100) > 0.005 && <div className="warn" style={{ marginTop: 8 }}>{suma < 100 ? `Te queda por repartir un ${(100 - suma).toFixed(1).replace(".", ",")} %` : `Te pasas un ${(suma - 100).toFixed(1).replace(".", ",")} %`}: ahora mismo reparto proporcionalmente.</div>}</div>
-    <div className="box"><b>🔮 Dentro de <input inputMode="numeric" style={{ width: 60, display: "inline-block" }} value={anos} onChange={e => setAnos(e.target.value.replace(/\D/g, ""))} /> años</b>
+    <div className="box"><b>Dentro de <input inputMode="numeric" style={{ width: 60, display: "inline-block" }} value={anos} onChange={e => setAnos(e.target.value.replace(/\D/g, ""))} /> años</b>
       <div className="grid g3" style={{ margin: "10px 0 0" }}>
         <div><div className="lab">Habrás aportado</div><div className="val s">{E(aport)}</div></div>
         <div><div className="lab">Tendrías (estimado)</div><div className="val s">{E(totFut)}</div></div>

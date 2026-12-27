@@ -108,10 +108,10 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
   const run = async (f: () => Promise<string>) => { setMsg("Un momento…"); try { setMsg(await f()); } catch (e) { setMsg("⚠️ " + (e as Error).message); } };
   const needPass = () => { if (pass.length < 8) throw new Error("La contraseña de cifrado debe tener al menos 8 caracteres."); };
   const base = cfg.baseCurrency || "EUR", nFx = Object.keys(cfg.fx ?? {}).length, drive = cfg.mode === "drive" && !esNativo();
-  return <><h3 style={{ marginTop: 0 }}>⚙️ Ajustes</h3>
-    <div className="cap" style={{ marginBottom: 10 }}>Toca una sección para abrirla. Las cuentas (nombre, moneda, tarjetas, bonificaciones) están en 🏦.</div>
+  return <><h3 style={{ marginTop: 0 }}>Ajustes</h3>
+    <div className="cap" style={{ marginBottom: 10 }}>Toca una sección para abrirla. Las cuentas (nombre, moneda, tarjetas, bonificaciones) están en Cuentas.</div>
 
-    <Sec id="general" icon="💶" title="General" sub={`Moneda base ${base} · ${cfg.budget ? `límite de gasto ${eur(cfg.budget, base)}` : "sin límite de gasto"} · gasto ${cfg.gastoBruto ? "bruto" : "neto"}`} open={open} set={setOpen}>
+    <Sec id="general" icon="ajustes" title="General" sub={`Moneda base ${base} · ${cfg.budget ? `límite de gasto ${eur(cfg.budget, base)}` : "sin límite de gasto"} · gasto ${cfg.gastoBruto ? "bruto" : "neto"}`} open={open} set={setOpen}>
       <label className="l">Moneda base</label><CurInput value={bc} onChange={setBc} />
       <div className="cap">Es la moneda en la que se ve el resumen por defecto y en la que escribes el límite de gasto.</div>
       <label className="l">Límite de gasto mensual ({bc || "EUR"})</label><input inputMode="decimal" placeholder="Sin límite" value={b} onChange={e => setB(e.target.value)} />
@@ -124,19 +124,19 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
       <button className="pri red" onClick={async () => { await st.saveSettings({ ...cfg, gastoBruto: gb, ...(isCode(bc) ? { baseCurrency: bc, viewCurrency: cfg.viewCurrency && cfg.baseCurrency === cfg.viewCurrency ? bc : cfg.viewCurrency } : {}), budget: b.trim() ? importe(b) || cfg.budget : 0, owners: o.split(",").map(x => x.trim()).filter(Boolean) }); await reload(); setMsgG("Guardado ✔"); }}>Guardar</button>
       {msgG && <span style={{ marginLeft: 10 }}>{msgG}</span>}</Sec>
 
-    <Sec id="pest" icon="🧩" title="Pestañas" sub={cfg.avanzado === undefined ? "Automático" : cfg.avanzado ? "Todas visibles" : "Solo lo básico"} open={open} set={setOpen}>
+    <Sec id="pest" icon="pestanas" title="Pestañas" sub={cfg.avanzado === undefined ? "Automático" : cfg.avanzado ? "Todas visibles" : "Solo lo básico"} open={open} set={setOpen}>
       <div className="cap">Para que la app sea más sencilla, Ahorro (metas, bonificaciones e inversiones) y Casa (gastos compartidos y préstamos) se muestran cuando las necesitas. Elige qué prefieres:</div>
       <select value={cfg.avanzado === undefined ? "auto" : cfg.avanzado ? "si" : "no"} onChange={async e => { const v = e.target.value; await st.saveSettings({ ...cfg, avanzado: v === "auto" ? undefined : v === "si" }); await reload(); }}>
         <option value="auto">Automático (aparecen cuando las usas)</option><option value="si">Mostrar siempre todas las pestañas</option><option value="no">Mostrar solo lo básico</option></select></Sec>
 
-    <Sec id="cats" icon="🏷️" title="Categorías y reglas" sub={`${(cfg.rules ?? []).length} reglas · ${(cfg.cats ?? []).length} categorías propias`} open={open} set={setOpen}>
+    <Sec id="cats" icon="etiqueta" title="Categorías y reglas" sub={`${(cfg.rules ?? []).length} reglas · ${(cfg.cats ?? []).length} categorías propias`} open={open} set={setOpen}>
       <CatSettings st={st} cfg={cfg} txs={txs} reload={reload} /></Sec>
 
-    <Sec id="cambio" icon="💱" title="Tipos de cambio" sub={nFx ? `${nFx} fijado${nFx > 1 ? "s" : ""} a mano · el resto, automáticos` : "Automáticos (Banco Central Europeo)"} open={open} set={setOpen}>
+    <Sec id="cambio" icon="moneda" title="Tipos de cambio" sub={nFx ? `${nFx} fijado${nFx > 1 ? "s" : ""} a mano · el resto, automáticos` : "Automáticos (Banco Central Europeo)"} open={open} set={setOpen}>
       <FxSettings st={st} cfg={cfg} fx={fx} reload={reload} /></Sec>
 
-    <Sec id="copia" icon="☁️" title="Copia de seguridad y sincronización" sub={drive ? "Sincronizado con Google Drive" : "Solo en este dispositivo"} open={open} set={setOpen}>
-      <div className={alm.protegido || esNativo() ? "info" : "warn"} style={{ marginBottom: 12 }}>{esNativo() ? <>📱 <b>Datos en la propia app:</b> se guardan en el almacenamiento privado de esta app, no en el navegador. Se pierden si desinstalas la app o borras sus datos: guarda copias cifradas de vez en cuando.</> : alm.protegido === null ? "Tus datos están guardados en este dispositivo, dentro del almacenamiento del navegador." : alm.protegido
+    <Sec id="copia" icon="nube" title="Copia de seguridad y sincronización" sub={drive ? "Sincronizado con Google Drive" : "Solo en este dispositivo"} open={open} set={setOpen}>
+      <div className={alm.protegido || esNativo() ? "info" : "warn"} style={{ marginBottom: 12 }}>{esNativo() ? <><b>Datos en la propia app:</b> se guardan en el almacenamiento privado de esta app, no en el navegador. Se pierden si desinstalas la app o borras sus datos: guarda copias cifradas de vez en cuando.</> : alm.protegido === null ? "Tus datos están guardados en este dispositivo, dentro del almacenamiento del navegador." : alm.protegido
         ? <>🔒 <b>Almacenamiento protegido:</b> el navegador no borrará tus datos por su cuenta si se queda sin espacio. Solo se perderían si borras los datos del sitio o desinstalas la app.</>
         : <>⚠️ <b>Almacenamiento sin proteger:</b> tus datos están en este dispositivo, pero el navegador podría borrarlos si se queda sin espacio. Haz copias de seguridad{" "}<button className="pri" onClick={async () => { await protegerAlmacen(); setAlm(await estadoAlmacen()); }}>Pedir protección</button></>}
         {alm.usado !== undefined && <div className="cap">Ocupan {mb(alm.usado)}.</div>}</div>
@@ -157,7 +157,7 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
           const r = await syncNow(st, driveProvider(await googleToken(cid)), pass); await reload(); return r.adoptada ? "Sincronizado: en otro dispositivo se restauró o reemplazó todo, y aquí se ha adoptado esa versión." : r.fusionado ? "Sincronizado con Google Drive (datos de otros dispositivos incluidos)." : "Primera copia subida a Google Drive."; })}>Sincronizar ahora</button>
         <label className="cap" style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 10 }}><input type="checkbox" style={{ width: "auto", minHeight: 0, marginTop: 3 }} checked={autoOn} onChange={e => { const on = e.target.checked; if (on && pass.length < 8) { setMsg("⚠️ Escribe primero la contraseña de cifrado (punto 1): la app la recordará en este dispositivo."); return; } setAutoOn(on); setPrefs({ auto: on, pass }); if (on) { setMsg("Sincronización automática activada. Pulsa «Sincronizar ahora» una vez para dar permiso a Google."); auto?.trigger(500); } else setMsg("Sincronización automática desactivada en este dispositivo."); }} />
           <span><b>Sincronizar automáticamente</b> al abrir la app, al volver a ella y unos segundos después de cada cambio. La contraseña se recuerda en este dispositivo (los datos ya están guardados aquí sin cifrar, así que no añade riesgo salvo que alguien use tu móvil desbloqueado; el PIN de abajo lo protege).</span></label>
-        {autoOn && sync && <div className="cap">Estado: {sync.kind === "ok" ? "sincronizado " + ago(sync.at) : sync.kind === "busy" ? "sincronizando…" : sync.kind === "auth" ? "Google pide permiso otra vez: pulsa «Sincronizar ahora» o el botón ☁️ de arriba" : sync.kind === "error" ? "⚠️ " + sync.msg : "pendiente"}</div>}
+        {autoOn && sync && <div className="cap">Estado: {sync.kind === "ok" ? "sincronizado " + ago(sync.at) : sync.kind === "busy" ? "sincronizando…" : sync.kind === "auth" ? "Google pide permiso otra vez: pulsa «Sincronizar ahora» o el botón de la nube, arriba" : sync.kind === "error" ? "⚠️ " + sync.msg : "pendiente"}</div>}
         <div className="cap">Tus datos se cifran aquí antes de subirlos; Google solo guarda un archivo ilegible en una carpeta privada de la app.</div></>}
 
       <div className="lab" style={{ marginTop: 16 }}><b>3 · Copia en archivo</b> (iCloud Drive, Archivos…)</div>
@@ -167,7 +167,7 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
       <input type="file" onChange={e => { const f = e.target.files?.[0]; if (f) run(async () => { needPass(); await importEncrypted(st, await f.text(), pass); await reload(); return "Copia restaurada y fusionada con tus datos."; }); }} />
       <div className="cap">Solo añade o actualiza; no deshace borrados.</div>
 
-      <div className="warn" style={{ marginTop: 16 }}><b>🆘 ¿Has borrado algo sin querer?</b> Estas opciones <b>sustituyen todo</b> lo de este dispositivo (así sí se deshacen los borrados). {drive ? "Como usas Google Drive, también sustituyen la copia de Drive, y los demás dispositivos adoptarán esta versión la próxima vez que sincronicen. Antes se guarda una copia automática de lo que hay ahora." : "Antes se guarda una copia automática de lo que hay ahora."}
+      <div className="warn" style={{ marginTop: 16 }}><b>¿Has borrado algo sin querer?</b> Estas opciones <b>sustituyen todo</b> lo de este dispositivo (así sí se deshacen los borrados). {drive ? "Como usas Google Drive, también sustituyen la copia de Drive, y los demás dispositivos adoptarán esta versión la próxima vez que sincronicen. Antes se guarda una copia automática de lo que hay ahora." : "Antes se guarda una copia automática de lo que hay ahora."}
         <label className="l">Reemplazar con un archivo de copia</label>
         <input type="file" onChange={e => { const f = e.target.files?.[0]; if (f) run(async () => { needPass(); if (!window.confirm(drive ? "Se reemplazará TODO lo de este dispositivo Y la copia de Google Drive por el contenido del archivo. ¿Continuar?" : "Se reemplazará TODO lo de este dispositivo por el contenido del archivo. ¿Continuar?")) return "Cancelado.";
           const txt = await f.text(); if (drive && cid) await restoreReplacePush(st, txt, driveProvider(await googleToken(cid)), pass); else await restoreReplace(st, txt, pass); await reload(); return drive && cid ? "Restaurado aquí y en Google Drive: ahora tienes exactamente lo que había en la copia." : "Restaurado: ahora tienes exactamente lo que había en la copia."; }); }} />
@@ -176,9 +176,9 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
           <label className="l">O subir lo de este dispositivo a Drive, sustituyendo su copia</label>
           <button className="pri" onClick={() => run(async () => { needPass(); if (!cid) throw new Error("Falta el ID de cliente de Google."); if (!window.confirm("La copia de Google Drive se sustituirá por lo que hay en este dispositivo. ¿Continuar?")) return "Cancelado."; await st.replaceAll(await st.snapshot()); await pushLocal(st, driveProvider(await googleToken(cid)), pass); await reload(); return "Hecho: Drive tiene ahora lo de este dispositivo y los demás lo adoptarán al sincronizar."; })}>Subir esto a Google Drive y sustituir</button></>}</div>
       {msg && <p>{msg}</p>}
-      <details style={{ marginTop: 12 }}><summary>🕘 Copias que la app hace sola antes de borrar o reemplazar</summary><BackupList st={st} reload={reload} /></details></Sec>
+      <details style={{ marginTop: 12 }}><summary>Copias que la app hace sola antes de borrar o reemplazar</summary><BackupList st={st} reload={reload} /></details></Sec>
 
-    <Sec id="seg" icon="🔒" title="Bloqueo de la app" sub={getPin() ? "PIN activo" : "Sin PIN"} open={open} set={setOpen}>
+    <Sec id="seg" icon="candado" title="Bloqueo de la app" sub={getPin() ? "PIN activo" : "Sin PIN"} open={open} set={setOpen}>
       <div className="cap">{getPin() ? "La app pide PIN al abrirse." : "Sin PIN: cualquiera con tu móvil desbloqueado puede abrirla."}</div>
       <input inputMode="numeric" type="password" placeholder="PIN de 4 a 8 cifras" value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ""))} />
       <button className="pri" disabled={pin.length < 4} onClick={async () => { try { localStorage.setItem(PIN_KEY, JSON.stringify(await hashPin(pin))); setPin(""); setMsgS("PIN guardado."); } catch { setMsgS("⚠️ No se pudo guardar el PIN."); } }}>Guardar PIN</button>

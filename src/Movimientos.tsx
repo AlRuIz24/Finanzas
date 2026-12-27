@@ -5,6 +5,7 @@ import { type Store, type Account, type Tx } from "./store";
 import { eur, curOf } from "./model";
 import { allCategories } from "./cats";
 import { today, type Ctx } from "./ui";
+import { colorDe } from "./bancos";
 import { useAtras } from "./atras";
 import { CompartirMovimiento } from "./Compartidos";
 
@@ -23,8 +24,8 @@ export function TxEditor({ t, accs, st, reload, close, all, cfg }: { t: Tx | nul
     <label className="l">Importe (€) — negativo si es un gasto</label><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} />
     <label className="l">Cuenta</label><select value={f.accountId} onChange={e => setF({ ...f, accountId: +e.target.value })}>{accs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
     <label className="l">Categoría</label><select value={f.category} onChange={e => setF({ ...f, category: e.target.value })}>{cats.map(([c]) => <option key={c}>{c}</option>)}</select>
-    {!dv && Number.isFinite(amount) && amount !== 0 && <button className="pri" onClick={() => setDv([{ c: f.category, a: String(Math.abs(amount)).replace(".", ",") }, { c: "Otros gastos", a: "" }])}>🔀 Dividir en varias categorías</button>}
-    {dv && <div className="box" style={{ margin: "8px 0" }}><b>🔀 Dividir {Number.isFinite(amount) ? eur(Math.abs(amount), curOf(accs.find(a => a.id === f.accountId))) : ""}</b>
+    {!dv && Number.isFinite(amount) && amount !== 0 && <button className="pri" onClick={() => setDv([{ c: f.category, a: String(Math.abs(amount)).replace(".", ",") }, { c: "Otros gastos", a: "" }])}>Dividir en varias categorías</button>}
+    {dv && <div className="box" style={{ margin: "8px 0" }}><b>Dividir {Number.isFinite(amount) ? eur(Math.abs(amount), curOf(accs.find(a => a.id === f.accountId))) : ""}</b>
       <div className="cap">Reparte el importe entre categorías (por ejemplo, una compra que mezcla comida y hogar). Cuenta en cada categoría de tu resumen.</div>
       {dv.map((x, i) => <div key={i} style={{ display: "flex", gap: 6, marginTop: 6 }}>
         <select value={x.c} onChange={e => setDv(dv.map((y, j) => (j === i ? { ...y, c: e.target.value } : y)))}>{[...(all.some(([c]) => c === x.c) ? [] : [[x.c]]), ...all].map(([c]) => <option key={c}>{c}</option>)}</select>
@@ -44,7 +45,7 @@ export function TxEditor({ t, accs, st, reload, close, all, cfg }: { t: Tx | nul
       const patch = { date: f.date, concept: f.concept.trim(), amount: Math.round(amount * 100) / 100, accountId: f.accountId, category: split ? [...split].sort((p, q) => Math.abs(q[1]) - Math.abs(p[1]))[0][0] : f.category, split };
       if (t) await st.updateTx(t.key, patch); else await st.addTxs([{ key: "m-" + crypto.randomUUID().replace(/-/g, ""), ...patch }]);
       await reload(); close(); }}>Guardar</button>
-    {t && <div><button className="pri" style={{ color: "var(--bad)" }} onClick={async () => { if (!sure) return setSure(true); await st.deleteTxs([t.key]); await reload(); close(); }}>{sure ? "¿Seguro? Pulsa otra vez para eliminar" : "🗑 Eliminar movimiento"}</button>
+    {t && <div><button className="pri" style={{ color: "var(--bad)" }} onClick={async () => { if (!sure) return setSure(true); await st.deleteTxs([t.key]); await reload(); close(); }}>{sure ? "¿Seguro? Pulsa otra vez para eliminar" : "Eliminar movimiento"}</button>
       {t.key.startsWith("mirror-") && <div className="cap">Es un pago de tarjeta que sumó la app automáticamente; si lo borras no volverá a crearse.</div>}</div>}
   </div></div>;
 }
@@ -54,20 +55,21 @@ export function Movs({ accs, txs, st, reload, cfg }: Ctx) {
   const [edit, setEdit] = useState<Tx | null>(null);
   useAtras(edit !== null, () => setEdit(null));
   const names = Object.fromEntries(accs.map(a => [a.id, a.name])), curs = Object.fromEntries(accs.map(a => [a.id, curOf(a)])), months = [...new Set(txs.map(t => t.date.slice(0, 7)))].sort().reverse();
+  const cols = Object.fromEntries(accs.map(a => [a.id, colorDe(a)]));
   const [q, setQ] = useState(""), [n, setN] = useState(50), [mes, setMes] = useState(""), [acc, setAcc] = useState(0);
   const list = useMemo(() => txs.filter(t => (!mes || t.date.startsWith(mes)) && (!acc || t.accountId === acc) && (!q || (t.concept + t.category + names[t.accountId]).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.date.localeCompare(a.date)), [txs, q, mes, acc]);
-  if (!accs.length) return <div className="info">Primero crea una cuenta con 🏦 (arriba).</div>;
+  if (!accs.length) return <div className="info">Primero crea una cuenta en Cuentas (icono del banco, arriba).</div>;
   return <>
     <div className="grid g3" style={{ marginBottom: 8 }}>
       <select value={mes} onChange={e => setMes(e.target.value)}><option value="">Todos los meses</option>{months.map(m => <option key={m}>{m}</option>)}</select>
       <select value={acc} onChange={e => setAcc(+e.target.value)}><option value={0}>Todas las cuentas</option>{accs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-      <input placeholder="🔍 Buscar…" value={q} onChange={e => setQ(e.target.value)} /></div>
+      <input style={{ gridColumn: "1 / -1" }} placeholder="Buscar…" value={q} onChange={e => setQ(e.target.value)} /></div>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}><span className="cap">{list.length} movimientos · toca uno para editarlo o eliminarlo</span></div>
     {edit && <TxEditor cfg={cfg} all={CATS} t={edit} accs={accs} st={st} reload={reload} close={() => setEdit(null)} />}
     <div className="box" style={{ padding: "4px 16px" }}>{list.slice(0, n).map(t => <div className="row" key={t.key} style={{ flexDirection: "column", gap: 2, cursor: "pointer" }} onClick={() => setEdit(t)}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{t.concept || "—"}</span><b className="amt" style={{ color: t.amount > 0 ? "var(--green)" : undefined }}>{eur(t.amount, curs[t.accountId])}</b></div>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }} className="cap"><span>{t.date} · {names[t.accountId]}</span>
-        {t.split?.length ? <span>🔀 dividido en {t.split.length}</span> : <select style={{ width: "auto", minHeight: 30, padding: "2px 8px", fontSize: ".85rem" }} value={t.category} onClick={e => e.stopPropagation()} onChange={async e => { await st.updateTx(t.key, { category: e.target.value }); await reload(); }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }} className="cap"><span style={{ display: "flex", gap: 6, alignItems: "center", minWidth: 0, flex: 1, whiteSpace: "nowrap" }}><i className="punto" style={{ background: cols[t.accountId] }} />{t.date.slice(8)}/{t.date.slice(5, 7)}/{t.date.slice(2, 4)} · <span className="corta">{names[t.accountId]}</span></span>
+        {t.split?.length ? <span>dividido en {t.split.length}</span> : <select style={{ width: 140, flex: "none", minHeight: 34, padding: "2px 8px", fontSize: ".85rem", borderRadius: 10 }} value={t.category} onClick={e => e.stopPropagation()} onChange={async e => { await st.updateTx(t.key, { category: e.target.value }); await reload(); }}>
           {[...(CATS.some(([c]) => c === t.category) ? [] : [[t.category]]), ...CATS].map(([c]) => <option key={c}>{c}</option>)}</select>}</div></div>)}
       {list.length === 0 && <div className="cap" style={{ padding: 12 }}>Sin movimientos.</div>}</div>
     {list.length > n && <button className="pri" onClick={() => setN(n + 50)}>Ver más</button>}</>;

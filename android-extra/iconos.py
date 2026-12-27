@@ -4,7 +4,7 @@ import sys, os, glob
 from PIL import Image, ImageDraw
 
 res, pub = sys.argv[1], sys.argv[2]
-FONDO = (74, 47, 208)                          # #4a2fd0
+FONDO = (20, 80, 230)                          # #1450e6
 normal = Image.open(os.path.join(pub, "icon-512.png")).convert("RGBA")
 # Primer plano del icono adaptable: el dibujo sobre transparente, dentro de la zona segura de Android.
 fg = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "icono-frente.png")).convert("RGBA")
@@ -26,7 +26,7 @@ for d, k in dens.items():
 # Fondo del icono adaptable
 os.makedirs(os.path.join(res, "values"), exist_ok=True)
 open(os.path.join(res, "values", "ic_launcher_background.xml"), "w").write(
-    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#4A2FD0</color>\n</resources>\n')
+    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#1450E6</color>\n</resources>\n')
 
 # Pantalla de arranque con el dibujo del icono (mismo tamaño que las que trae Capacitor)
 for f in glob.glob(os.path.join(res, "drawable*", "splash.png")):

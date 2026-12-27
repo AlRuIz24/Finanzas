@@ -19,18 +19,18 @@ export function Informe({ st, accs, txs, cfg }: Ctx) {
     <div className="grid g2" style={{ margin: "0 0 10px", gap: 8 }}>
       <div><label className="l">Año</label><select value={year} onChange={e => setYear(e.target.value)}>{anios.map(a => <option key={a}>{a}</option>)}</select></div>
       <div><label className="l">Cuenta</label><select value={acc} onChange={e => setAcc(+e.target.value)}><option value={0}>Todas</option>{accs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div></div>
-    <div className="box"><b>🧾 {year} en cifras</b>
+    <div className="box"><b>{year} en cifras</b>
       <div className="grid g3" style={{ margin: "8px 0 0" }}><div><div className="lab">Ingresos</div><div className="val s" style={{ fontSize: "1.3rem" }}>{E(tot("ingresos"))}</div></div><div><div className="lab">Gasto</div><div className="val s" style={{ fontSize: "1.3rem" }}>{E(tot("gasto"))}</div></div><div><div className="lab">Ahorro</div><div className="val s" style={{ fontSize: "1.3rem" }}>{E(tot("ahorro"))}</div></div></div>
       <div className="cap" style={{ marginTop: 6 }}>{inf.movimientos.length} movimientos · {inf.categorias.length} categorías con gasto.</div></div>
-    <div className="box"><b>🏛️ Para la declaración (orientativo)</b>
+    <div className="box"><b>Para la declaración (orientativo)</b>
       <div className="row"><span>Nóminas e ingresos del trabajo</span><b className="amt">{E(f.nominas)}</b></div>
       <div className="row"><span>Intereses y rendimientos cobrados</span><b className="amt">{E(f.intereses)}</b></div>
       <div className="row"><span>Comisiones pagadas</span><b className="amt">{E(f.comisiones)}</b></div>
-      {f.inversiones.map(i => <div className="row" key={i.cuenta}><span>📈 {i.cuenta}<span className="cap"> · aportado {E(i.aportado)}</span></span><b className="amt">{i.ganancia === null ? "sin valoraciones" : E(i.ganancia) + " de ganancia"}</b></div>)}
-      {f.prestamos.map(p => <div className="row" key={p.nombre}><span>🏠 {p.nombre}<span className="cap"> · capital {E(p.capital)}</span></span><b className="amt">{E(p.intereses)} de intereses</b></div>)}
+      {f.inversiones.map(i => <div className="row" key={i.cuenta}><span>{i.cuenta}<span className="cap"> · aportado {E(i.aportado)}</span></span><b className="amt">{i.ganancia === null ? "sin valoraciones" : E(i.ganancia) + " de ganancia"}</b></div>)}
+      {f.prestamos.map(p => <div className="row" key={p.nombre}><span>{p.nombre}<span className="cap"> · capital {E(p.capital)}</span></span><b className="amt">{E(p.intereses)} de intereses</b></div>)}
       <div className="cap" style={{ marginTop: 6 }}>Son cifras calculadas con tus movimientos y valoraciones; no sustituyen a los datos fiscales de tu banco ni son asesoramiento fiscal.</div></div>
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-      <button className="pri red" onClick={() => descargar(excelBytes(libroExcel(inf, accs)), nombre + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}>📊 Descargar Excel</button>
-      <button className="pri" onClick={pdf}>🖨️ Imprimir / guardar PDF</button></div>
+      <button className="pri red" onClick={() => descargar(excelBytes(libroExcel(inf, accs)), nombre + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}>Descargar Excel</button>
+      <button className="pri" onClick={pdf}>Imprimir / guardar PDF</button></div>
     <div className="cap" style={{ marginTop: 6 }}>El Excel trae cuatro hojas: resumen por meses, categorías, todos los movimientos y los datos fiscales. En «Imprimir» elige «Guardar como PDF».</div></>;
 }

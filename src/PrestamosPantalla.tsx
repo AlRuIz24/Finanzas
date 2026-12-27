@@ -11,7 +11,7 @@ const plazoTxt = (m: number) => (m <= 0 ? "ya" : m < 24 ? `${m} meses` : `${Math
 function Form({ ini, base, onSave, onCancel }: { ini: Prestamo; base: string; onSave: (p: Prestamo) => void; onCancel: () => void }) {
   const [f, setF] = useState({ name: ini.name, principal: ini.principal ? String(ini.principal) : "", rate: ini.principal ? String(ini.rate) : "", years: ini.principal ? String(ini.months / 12) : "", start: ini.start, valor: ini.valor ? String(ini.valor) : "" });
   const ok = f.name.trim() && importe(f.principal) > 0 && num(f.years) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(f.start);
-  return <div className="box"><b>{ini.principal ? "Editar préstamo" : "➕ Nuevo préstamo o hipoteca"}</b>
+  return <div className="box"><b>{ini.principal ? "Editar préstamo" : "Nuevo préstamo o hipoteca"}</b>
     <input placeholder="Nombre (p. ej. Hipoteca piso, coche)" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
     <div className="grid g2" style={{ margin: 0, gap: 8 }}>
       <div><label className="l">Importe concedido ({base})</label><input inputMode="decimal" value={f.principal} onChange={e => setF({ ...f, principal: e.target.value })} /></div>
@@ -28,7 +28,7 @@ function Tarjeta({ p, base, onChange, onEdit, onDelete }: { p: Prestamo; base: s
   const [rev, setRev] = useState({ date: hoy, rate: "" }), sim = importe(imp) > 0 && importe(imp) < R.saldo ? ahorroAmortizar(p, importe(imp), hoy, modo) : null;
   const anios = useMemo(() => { const m = new Map<string, { i: number; k: number; s: number }>(); for (const x of c) { const y = x.date.slice(0, 4), a = m.get(y) ?? { i: 0, k: 0, s: 0 }; a.i += x.interes; a.k += x.capital; a.s = x.saldo; m.set(y, a); } return [...m]; }, [c]);
   return <div className="box">
-    <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b>🏠 {p.name}</b><b className="amt">{E(p.principal)}</b></div>
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b>{p.name}</b><b className="amt">{E(p.principal)}</b></div>
     <div className="cap">{p.rate.toString().replace(".", ",")} % · {plazoTxt(p.months)} · firmado el {fecha(p.start)}</div>
     <div className="prog"><i style={{ width: R.pctAmortizado + "%" }} /></div>
     <div className="grid g3" style={{ margin: 0 }}>
@@ -36,7 +36,7 @@ function Tarjeta({ p, base, onChange, onEdit, onDelete }: { p: Prestamo; base: s
       <div><div className="lab">Te falta por pagar</div><div className="val s" style={{ fontSize: "1.3rem" }}>{E(R.saldo)}</div></div>
       <div><div className="lab">Amortizado</div><div className="val s" style={{ fontSize: "1.3rem" }}>{R.pctAmortizado.toFixed(0)} %</div></div></div>
     <div className="cap" style={{ marginTop: 6 }}>{R.pagadas} de {R.total} cuotas pagadas · {R.proxima ? `próxima el ${fecha(R.proxima.date)}` : "terminado"} · acaba en {R.fin ? fecha(R.fin) : "—"}. Intereses pagados: {E(R.interesesPagados)} · por pagar: {E(R.interesesRestantes)}.</div>
-    {R.saldo > 0 && <div className="box" style={{ background: "var(--sec)", margin: "10px 0" }}><b>💡 ¿Y si amortizo?</b>
+    {R.saldo > 0 && <div className="box" style={{ background: "var(--sec)", margin: "10px 0" }}><b>¿Y si amortizo?</b>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}><input inputMode="decimal" style={{ width: 120 }} placeholder={`Importe (${base})`} value={imp} onChange={e => setImp(e.target.value)} />
         <select style={{ width: "auto" }} value={modo} onChange={e => setModo(e.target.value as "plazo" | "cuota")}><option value="plazo">Acortar el plazo</option><option value="cuota">Bajar la cuota</option></select></div>
       {sim && <div style={{ marginTop: 6 }}>Te ahorras <b>{E(sim.interesesAhorrados)}</b> en intereses{modo === "plazo" ? <>, terminas <b>{plazoTxt(sim.mesesMenos)}</b> antes (en {fecha(sim.finNuevo)}).</> : <> y la cuota baja de {E(sim.cuotaAntes)} a <b>{E(sim.cuotaNueva)}</b>.</>}
@@ -61,6 +61,6 @@ export function Prestamos({ st, cfg, reload }: Ctx) {
     {ps.length > 0 && <div className="cap" style={{ marginBottom: 8 }}>Debes en total <b>{eur(debe, base)}</b>. Se resta de tu patrimonio neto{ps.some(p => p.valor) ? " y el valor de lo que compraste se suma" : " (pon el valor de lo que compraste y también se sumará)"}.</div>}
     {ps.map(p => edit === p.id ? <Form key={p.id} ini={p} base={base} onCancel={() => setEdit(null)} onSave={x => save(ps.map(y => (y.id === p.id ? x : y)))} />
       : <Tarjeta key={p.id} p={p} base={base} onChange={x => save(ps.map(y => (y.id === p.id ? x : y)))} onEdit={() => setEdit(p.id)} onDelete={() => save(ps.filter(y => y.id !== p.id))} />)}
-    {edit === "nuevo" ? <Form ini={{ id: Date.now().toString(36), name: "", principal: 0, rate: 0, months: 0, start: today() }} base={base} onCancel={() => setEdit(null)} onSave={x => save([...ps, x])} /> : <button className="pri red" onClick={() => setEdit("nuevo")}>➕ Añadir préstamo o hipoteca</button>}
+    {edit === "nuevo" ? <Form ini={{ id: Date.now().toString(36), name: "", principal: 0, rate: 0, months: 0, start: today() }} base={base} onCancel={() => setEdit(null)} onSave={x => save([...ps, x])} /> : <button className="pri red" onClick={() => setEdit("nuevo")}>Añadir préstamo o hipoteca</button>}
     <div className="cap" style={{ marginTop: 10 }}>Cálculo con cuota fija (sistema francés). Las cifras de tu banco pueden variar unos euros por redondeos, comisiones o seguros vinculados.</div></>;
 }

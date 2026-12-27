@@ -86,7 +86,7 @@ export function linkedCard(a: Account, cards: Account[]): Account | undefined {
 
 /** Devuelve los apuntes espejo a crear y las claves de apuntes espejo que ya no hacen falta. Repetible (idempotente). */
 export function cardMirrors(accs: Account[], txs: Tx[], windowDays = 5): { add: Tx[]; remove: string[] } {
-  const cards = accs.filter(a => a.kind === "tarjeta"), add: Tx[] = [], remove: string[] = [];
+  const cards = accs.filter(a => a.kind === "tarjeta" && !a.debito), add: Tx[] = [], remove: string[] = [];
   if (!cards.length) return { add, remove };
   const allKeys = new Set(txs.map(t => t.key));
   for (const a of accs.filter(x => x.kind !== "tarjeta")) {
