@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Store, Settings } from "./store";
 import { eur } from "./model";
 import { estadoPresupuesto, sugerirPresupuestos } from "./analisis";
-import { num } from "./ui";
+import { importe } from "./numeros";
 import { Tope } from "./Candado";
 import { puedePonerPresupuesto } from "./premium";
 
@@ -41,7 +41,7 @@ export function GastosPorCategoria({ S, V, gasto, cfg, st, reload, toV, toBase, 
           <div className="cap" style={{ marginBottom: 6 }}>{p ? (e.resto >= 0 ? `Te quedan ${eur(e.resto, V)} de ${eur(p, V)}.` : `Te has pasado ${eur(-e.resto, V)}.`) : "Sin presupuesto."}</div>
           {!puedePonerPresupuesto(premium, nPres, p > 0) ? <Tope f="presupuestos">La versión gratuita incluye el presupuesto de una categoría, y ya lo usas en {Object.keys(pres).join(", ")}. Puedes quitarlo de ahí y ponerlo aquí.</Tope> : <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
             <span className="cap">Presupuesto al mes ({V}) <input inputMode="decimal" style={{ width: 100 }} defaultValue={p ? Math.round(p * 100) / 100 : ""} key={p} placeholder="sin tope"
-              onBlur={e2 => { const n = num(e2.target.value); const next = { ...pres }; if (n > 0) next[c] = toBase(n); else delete next[c]; if (JSON.stringify(next) !== JSON.stringify(pres)) save(next); }} /></span>
+              onBlur={e2 => { const n = importe(e2.target.value); const next = { ...pres }; if (n > 0) next[c] = toBase(n); else delete next[c]; if (JSON.stringify(next) !== JSON.stringify(pres)) save(next); }} /></span>
             {p > 0 && <button className="pri" onClick={() => { const next = { ...pres }; delete next[c]; save(next); }}>Quitar</button>}</div>}
           {[...det].sort((a, b) => a.amount - b.amount || b.date.localeCompare(a.date)).map(t => <div className="row" key={t.key} style={{ padding: "4px 0" }}>
             <span>{t.concept || "—"} <span className="cap">{t.date.slice(8)}/{t.date.slice(5, 7)}</span></span><span className="amt">{eur(-t.amount, V)}</span></div>)}</div></details>; })}</div></>;

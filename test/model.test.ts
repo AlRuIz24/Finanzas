@@ -5,7 +5,7 @@ import { toTxs, monthSpend, balanceOf } from "../src/model";
 import { parseBankFile } from "../src/read";
 import { readFileSync } from "fs";
 const DIR = process.env.BANK_DIR!;
-it("importar dos veces no duplica y calcula saldo", async () => {
+it.skipIf(!DIR)("importar dos veces no duplica y calcula saldo", async () => {
   const st = await openStore("t" + Math.random());
   const id = await st.saveAccount({ name: "BBVA", kind: "cuenta", liquid: true });
   const p = parseBankFile(new Uint8Array(readFileSync(`${DIR}/d824c95c-bbva.xlsx`)));

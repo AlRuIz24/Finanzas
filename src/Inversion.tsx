@@ -1,4 +1,5 @@
 // Inversión: tus inversiones, metas de ahorro y reparto.
+import { cantidad } from "./numeros";
 import { useState } from "react";
 import { type Store, type Account, type Tx, type Valuation } from "./store";
 import { eur, curOf } from "./model";
@@ -49,7 +50,7 @@ function InvCard({ a, vals, flows, st, onChange }: { a: Account; vals: Valuation
       <div className="box"><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8, alignItems: "end" }}>
         <div><label className="l">Fecha</label><input type="date" value={d} onChange={e => setD(e.target.value)} /></div>
         <div><label className="l">Valor total hoy ({cu})</label><input inputMode="decimal" placeholder="0,00" value={v} onChange={e => setV(e.target.value)} /></div>
-        <button className="pri" disabled={!(parseFloat(v.replace(",", ".")) >= 0)} onClick={async () => { await st.setValuations(a.id, [...vals.filter(x => x.date !== d), { date: d, value: parseFloat(v.replace(",", ".")) }]); setV(""); onChange(); }}>Anotar</button></div></div>
+        <button className="pri" disabled={!(cantidad(v) >= 0)} onClick={async () => { await st.setValuations(a.id, [...vals.filter(x => x.date !== d), { date: d, value: cantidad(v) }]); setV(""); onChange(); }}>Anotar</button></div></div>
       {P.length > 0 && <div className="grid g2" style={{ marginBottom: 8 }}>
         <div><div className="lab">Último periodo</div><div className="val">{fmt(P[P.length - 1].g)}</div><Delta v={P[P.length - 1].g} p={P[P.length - 1].r} /></div>
         <div><div className="lab">Ganancia este mes</div><div className="val">{fmt(P.filter(x => x.fecha.startsWith(today().slice(0, 7))).reduce((s, x) => s + x.g, 0))}</div></div></div>}

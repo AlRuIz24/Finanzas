@@ -1,4 +1,5 @@
 // Pantalla de Ajustes y sus secciones.
+import { importe } from "./numeros";
 import { useEffect, useMemo, useState } from "react";
 import { KEEP_BACKUPS, type BackupInfo, type Store, type Tx, type Settings } from "./store";
 import { eur } from "./model";
@@ -120,7 +121,7 @@ export function Ajustes({ st, cfg, fx, txs, reload, sync, auto }: Ctx) {
       <label className="l">Cómo contar el gasto</label>
       <select value={gb ? "bruto" : "neto"} onChange={e => setGb(e.target.value === "bruto")}><option value="neto">Neto: resta devoluciones y Bizums que te devuelven</option><option value="bruto">Bruto: solo lo que pagas, sin restar nada</option></select>
       <div className="cap">Ejemplo: pagas una cena de 80 € y tres amigos te hacen Bizum de 20 € cada uno. Neto: gastaste 20 €. Bruto: gastaste 80 €.</div>
-      <button className="pri red" onClick={async () => { await st.saveSettings({ ...cfg, gastoBruto: gb, ...(isCode(bc) ? { baseCurrency: bc, viewCurrency: cfg.viewCurrency && cfg.baseCurrency === cfg.viewCurrency ? bc : cfg.viewCurrency } : {}), budget: parseFloat(b.replace(",", ".")) || cfg.budget, owners: o.split(",").map(x => x.trim()).filter(Boolean) }); await reload(); setMsgG("Guardado ✔"); }}>Guardar</button>
+      <button className="pri red" onClick={async () => { await st.saveSettings({ ...cfg, gastoBruto: gb, ...(isCode(bc) ? { baseCurrency: bc, viewCurrency: cfg.viewCurrency && cfg.baseCurrency === cfg.viewCurrency ? bc : cfg.viewCurrency } : {}), budget: importe(b) || cfg.budget, owners: o.split(",").map(x => x.trim()).filter(Boolean) }); await reload(); setMsgG("Guardado ✔"); }}>Guardar</button>
       {msgG && <span style={{ marginLeft: 10 }}>{msgG}</span>}</Sec>
 
     <Sec id="pest" icon="🧩" title="Pestañas" sub={cfg.avanzado === undefined ? "Automático" : cfg.avanzado ? "Todas visibles" : "Solo lo básico"} open={open} set={setOpen}>

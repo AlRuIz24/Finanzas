@@ -1,4 +1,5 @@
 // Gastos compartidos: personas, quién pagó, cuánto toca a cada uno y quién debe a quién.
+import { importe } from "./numeros";
 import { useRef, useState } from "react";
 import { eur } from "./model";
 import { casaVacia, escribirCasa, fusionar, leerCasa, partesDe, resumenMes, saldos, sugerirPagos, type Casa, type Gasto } from "./casa";
@@ -10,8 +11,9 @@ const id = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
 function FormGasto({ casa, base, onSave, onCancel, ini }: { casa: Casa; base: string; onSave: (g: Gasto) => void; onCancel: () => void; ini?: Partial<Gasto> }) {
   const yo = casa.yo && casa.personas.includes(casa.yo) ? casa.yo : casa.personas[0];
   const [f, setF] = useState({ concept: ini?.concept ?? "", amount: ini?.amount ? String(ini.amount).replace(".", ",") : "", date: ini?.date ?? today(), pagador: yo, reparto: "igual" as Gasto["reparto"], part: casa.personas, valores: {} as Record<string, string> });
-  const total = num(f.amount), tog = (p: string) => setF({ ...f, part: f.part.includes(p) ? f.part.filter(x => x !== p) : [...f.part, p] });
-  const sumaV = f.part.reduce((s, p) => s + num(f.valores[p] ?? ""), 0), objetivo = f.reparto === "pct" ? 100 : total;
+  const leer = f.reparto === "pct" ? num : importe;
+  const total = importe(f.amount), tog = (p: string) => setF({ ...f, part: f.part.includes(p) ? f.part.filter(x => x !== p) : [...f.part, p] });
+  const sumaV = f.part.reduce((s, p) => s + leer(f.valores[p] ?? ""), 0), objetivo = f.reparto === "pct" ? 100 : total;
   const ok = f.concept.trim() && total > 0 && f.part.length > 0 && (f.reparto === "igual" || Math.abs(sumaV - objetivo) < 0.01);
   return <div className="box"><b>➕ Nuevo gasto compartido</b>
     <input placeholder="¿Qué es? (p. ej. Compra semanal, luz, cena)" value={f.concept} onChange={e => setF({ ...f, concept: e.target.value })} />
@@ -23,7 +25,7 @@ function FormGasto({ casa, base, onSave, onCancel, ini }: { casa: Casa; base: st
       <label style={{ display: "flex", gap: 6, alignItems: "center", flex: 1 }}><input type="checkbox" style={{ width: "auto", minHeight: 0 }} checked={f.part.includes(p)} onChange={() => tog(p)} />{p}</label>
       {f.reparto !== "igual" && f.part.includes(p) && <input inputMode="decimal" style={{ width: 90 }} placeholder={f.reparto === "pct" ? "%" : base} value={f.valores[p] ?? ""} onChange={e => setF({ ...f, valores: { ...f.valores, [p]: e.target.value } })} />}</div>)}
     {f.reparto !== "igual" && <div className={Math.abs(sumaV - objetivo) < 0.01 ? "cap" : "bad"}>{Math.abs(sumaV - objetivo) < 0.01 ? "✅ Cuadra" : `Suma ${sumaV.toFixed(2).replace(".", ",")} y debería ser ${objetivo.toFixed(2).replace(".", ",")}`}</div>}
-    <div style={{ display: "flex", gap: 8, marginTop: 8 }}><button className="pri red" disabled={!ok} onClick={() => onSave({ id: id(), date: f.date, concept: f.concept.trim(), amount: Math.round(total * 100) / 100, pagador: f.pagador, reparto: f.reparto, participantes: f.part, ...(f.reparto !== "igual" ? { partes: Object.fromEntries(f.part.map(p => [p, num(f.valores[p] ?? "")])) } : {}), ...(ini?.txKey ? { txKey: ini.txKey } : {}), u: Date.now() })}>Guardar gasto</button>
+    <div style={{ display: "flex", gap: 8, marginTop: 8 }}><button className="pri red" disabled={!ok} onClick={() => onSave({ id: id(), date: f.date, concept: f.concept.trim(), amount: Math.round(total * 100) / 100, pagador: f.pagador, reparto: f.reparto, participantes: f.part, ...(f.reparto !== "igual" ? { partes: Object.fromEntries(f.part.map(p => [p, leer(f.valores[p] ?? "")])) } : {}), ...(ini?.txKey ? { txKey: ini.txKey } : {}), u: Date.now() })}>Guardar gasto</button>
       <button className="pri" onClick={onCancel}>Cancelar</button></div></div>;
 }
 

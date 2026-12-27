@@ -1,4 +1,5 @@
 // Préstamos e hipotecas: cuota, deuda pendiente, intereses y simulador de amortización anticipada.
+import { importe } from "./numeros";
 import { useMemo, useState } from "react";
 import { eur } from "./model";
 import { ahorroAmortizar, cuadro, resumenPrestamo, type Prestamo } from "./prestamos";
@@ -9,7 +10,7 @@ const plazoTxt = (m: number) => (m <= 0 ? "ya" : m < 24 ? `${m} meses` : `${Math
 
 function Form({ ini, base, onSave, onCancel }: { ini: Prestamo; base: string; onSave: (p: Prestamo) => void; onCancel: () => void }) {
   const [f, setF] = useState({ name: ini.name, principal: ini.principal ? String(ini.principal) : "", rate: ini.principal ? String(ini.rate) : "", years: ini.principal ? String(ini.months / 12) : "", start: ini.start, valor: ini.valor ? String(ini.valor) : "" });
-  const ok = f.name.trim() && num(f.principal) > 0 && num(f.years) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(f.start);
+  const ok = f.name.trim() && importe(f.principal) > 0 && num(f.years) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(f.start);
   return <div className="box"><b>{ini.principal ? "Editar préstamo" : "➕ Nuevo préstamo o hipoteca"}</b>
     <input placeholder="Nombre (p. ej. Hipoteca piso, coche)" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
     <div className="grid g2" style={{ margin: 0, gap: 8 }}>
@@ -19,12 +20,12 @@ function Form({ ini, base, onSave, onCancel }: { ini: Prestamo; base: string; on
       <div><label className="l">Fecha de firma</label><input type="date" value={f.start} onChange={e => setF({ ...f, start: e.target.value })} /></div></div>
     <label className="l">¿Cuánto vale lo que compraste? ({base}, opcional)</label><input inputMode="decimal" placeholder="p. ej. el valor de la vivienda" value={f.valor} onChange={e => setF({ ...f, valor: e.target.value })} />
     <div className="cap">Si lo pones, ese valor suma a tu patrimonio neto (y la deuda resta); si no, solo verás la deuda restando. La primera cuota se paga un mes después de la firma. Si el tipo es variable, pon el actual y luego añade las revisiones.</div>
-    <div style={{ display: "flex", gap: 8, marginTop: 8 }}><button className="pri red" disabled={!ok} onClick={() => onSave({ ...ini, name: f.name.trim(), principal: num(f.principal), rate: num(f.rate), months: Math.round(num(f.years) * 12), start: f.start, ...(num(f.valor) > 0 ? { valor: num(f.valor) } : { valor: undefined }) })}>Guardar</button><button className="pri" onClick={onCancel}>Cancelar</button></div></div>;
+    <div style={{ display: "flex", gap: 8, marginTop: 8 }}><button className="pri red" disabled={!ok} onClick={() => onSave({ ...ini, name: f.name.trim(), principal: importe(f.principal), rate: num(f.rate), months: Math.round(num(f.years) * 12), start: f.start, ...(importe(f.valor) > 0 ? { valor: importe(f.valor) } : { valor: undefined }) })}>Guardar</button><button className="pri" onClick={onCancel}>Cancelar</button></div></div>;
 }
 
 function Tarjeta({ p, base, onChange, onEdit, onDelete }: { p: Prestamo; base: string; onChange: (p: Prestamo) => void; onEdit: () => void; onDelete: () => void }) {
   const E = (n: number) => eur(n, base), hoy = today(), c = useMemo(() => cuadro(p), [p]), R = resumenPrestamo(p, hoy, c), [imp, setImp] = useState(""), [modo, setModo] = useState<"plazo" | "cuota">("plazo"), [sure, setSure] = useState(false);
-  const [rev, setRev] = useState({ date: hoy, rate: "" }), sim = num(imp) > 0 && num(imp) < R.saldo ? ahorroAmortizar(p, num(imp), hoy, modo) : null;
+  const [rev, setRev] = useState({ date: hoy, rate: "" }), sim = importe(imp) > 0 && importe(imp) < R.saldo ? ahorroAmortizar(p, importe(imp), hoy, modo) : null;
   const anios = useMemo(() => { const m = new Map<string, { i: number; k: number; s: number }>(); for (const x of c) { const y = x.date.slice(0, 4), a = m.get(y) ?? { i: 0, k: 0, s: 0 }; a.i += x.interes; a.k += x.capital; a.s = x.saldo; m.set(y, a); } return [...m]; }, [c]);
   return <div className="box">
     <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b>🏠 {p.name}</b><b className="amt">{E(p.principal)}</b></div>
@@ -39,8 +40,8 @@ function Tarjeta({ p, base, onChange, onEdit, onDelete }: { p: Prestamo; base: s
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}><input inputMode="decimal" style={{ width: 120 }} placeholder={`Importe (${base})`} value={imp} onChange={e => setImp(e.target.value)} />
         <select style={{ width: "auto" }} value={modo} onChange={e => setModo(e.target.value as "plazo" | "cuota")}><option value="plazo">Acortar el plazo</option><option value="cuota">Bajar la cuota</option></select></div>
       {sim && <div style={{ marginTop: 6 }}>Te ahorras <b>{E(sim.interesesAhorrados)}</b> en intereses{modo === "plazo" ? <>, terminas <b>{plazoTxt(sim.mesesMenos)}</b> antes (en {fecha(sim.finNuevo)}).</> : <> y la cuota baja de {E(sim.cuotaAntes)} a <b>{E(sim.cuotaNueva)}</b>.</>}
-        <div><button className="pri" style={{ marginTop: 6 }} onClick={() => { onChange({ ...p, extras: [...(p.extras ?? []), { date: hoy, amount: num(imp), modo }] }); setImp(""); }}>Ya la he hecho: apuntarla</button></div></div>}
-      {num(imp) >= R.saldo && num(imp) > 0 && <div className="cap">Eso es más de lo que te queda por pagar: sería cancelarlo del todo.</div>}</div>}
+        <div><button className="pri" style={{ marginTop: 6 }} onClick={() => { onChange({ ...p, extras: [...(p.extras ?? []), { date: hoy, amount: importe(imp), modo }] }); setImp(""); }}>Ya la he hecho: apuntarla</button></div></div>}
+      {importe(imp) >= R.saldo && importe(imp) > 0 && <div className="cap">Eso es más de lo que te queda por pagar: sería cancelarlo del todo.</div>}</div>}
     <details><summary>Cuadro por años</summary><table style={{ width: "100%", fontSize: ".9rem" }}><thead><tr><th style={{ textAlign: "left" }}>Año</th><th>Intereses</th><th>Capital</th><th>Debes al final</th></tr></thead><tbody>
       {anios.map(([y, a]) => <tr key={y}><td>{y}</td><td style={{ textAlign: "right" }}>{E(a.i)}</td><td style={{ textAlign: "right" }}>{E(a.k)}</td><td style={{ textAlign: "right" }}>{E(a.s)}</td></tr>)}</tbody></table></details>
     <details><summary>Revisiones de tipo ({p.revisiones?.length ?? 0}) y amortizaciones hechas ({p.extras?.length ?? 0})</summary>

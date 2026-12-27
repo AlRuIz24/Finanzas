@@ -1,4 +1,5 @@
 // Cuentas: ficha de cada una, bonificaciones y alta de cuentas nuevas.
+import { importe } from "./numeros";
 import { useState } from "react";
 import { type Store, type Account, type Bonus, type Tier, type BonusKind } from "./store";
 import { curOf } from "./model";
@@ -11,10 +12,10 @@ import { MAX_CUENTAS, puedeAnadirCuenta } from "./premium";
 function CuentaEditor({ a, st, reload }: { a: Account; st: Store; reload: () => Promise<void> }) {
   const [tiers, setTiers] = useState<Tier[]>(a.tiers ?? []), [bon, setBon] = useState<Bonus[]>(a.bonuses ?? []), [mode, setMode] = useState(a.tierMode ?? "total");
   const [ok, setOk] = useState("");
-  const inp = (v: number | undefined, f: (n: number) => void, w = 90) => <input style={{ width: w }} inputMode="decimal" defaultValue={v ?? ""} onBlur={e => f(num(e.target.value))} />;
+  const inp = (v: number | undefined, f: (n: number) => void, w = 90, leer = importe) => <input style={{ width: w }} inputMode="decimal" defaultValue={v ?? ""} onBlur={e => f(leer(e.target.value))} />;
   return <div>
     <div className="lab" style={{ marginTop: 12 }}><b>Tramos de interés</b> (saldo medio desde X € → tipo anual %)</div>
-    {tiers.map((t, i) => <div key={i} style={{ display: "flex", gap: 6, alignItems: "center" }}>desde {inp(t.minAvg, n => setTiers(tiers.map((x, j) => (j === i ? { ...x, minAvg: n } : x))))} € → {inp(t.rate, n => setTiers(tiers.map((x, j) => (j === i ? { ...x, rate: n } : x))), 70)} %
+    {tiers.map((t, i) => <div key={i} style={{ display: "flex", gap: 6, alignItems: "center" }}>desde {inp(t.minAvg, n => setTiers(tiers.map((x, j) => (j === i ? { ...x, minAvg: n } : x))))} € → {inp(t.rate, n => setTiers(tiers.map((x, j) => (j === i ? { ...x, rate: n } : x))), 70, num)} %
       <button className="ib" style={{ width: 30, height: 30 }} onClick={() => setTiers(tiers.filter((_, j) => j !== i))}>✕</button></div>)}
     <button className="pri" onClick={() => setTiers([...tiers, { minAvg: 0, rate: 0 }])}>＋ Añadir tramo</button>
     {tiers.length > 1 && <select value={mode} onChange={e => setMode(e.target.value as "total" | "marginal")}><option value="total">El tipo del tramo alcanzado se aplica a todo el saldo</option><option value="marginal">Cada tramo se aplica solo a su parte del saldo</option></select>}

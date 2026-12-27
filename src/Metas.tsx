@@ -6,7 +6,7 @@ import { kindsOf } from "./cats";
 import { holidaySet } from "./finance";
 import { cuotaMensual, insignia, mesesHasta, mesesParaLlegar, racha, repartir, valorFuturo, capitalFuturo, type Destino, type Meta } from "./goals";
 import { ImporteEditable } from "./ImporteEditable";
-import { sueldoSegunNominas } from "./numeros";
+import { importe, sueldoSegunNominas } from "./numeros";
 import { num, today, type Ctx } from "./ui";
 
 const mesAno = (hoy: string, n: number) => { const d = new Date(hoy + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + n); return d.toLocaleDateString("es-ES", { month: "long", year: "numeric", timeZone: "UTC" }); };
@@ -26,7 +26,7 @@ function useAhorros({ accs, txs, cfg, fx }: Ctx, base: string) {
 
 function MetaForm({ ini, accs, base, onSave, onCancel }: { ini: Meta; accs: Account[]; base: string; onSave: (m: Meta) => void; onCancel: () => void }) {
   const [f, setF] = useState({ name: ini.name, target: ini.target ? String(ini.target) : "", date: ini.date, saved: String(ini.saved || ""), acc: ini.accountId ?? -1, rate: ini.rate ? String(ini.rate) : "" });
-  const ok = f.name.trim() && num(f.target) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(f.date);
+  const ok = f.name.trim() && importe(f.target) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(f.date);
   return <div className="box">
     <label className="l">¿Qué quieres conseguir?</label><input placeholder="p. ej. Entrada del piso, viaje, fondo de emergencia" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
     <div className="grid g2" style={{ margin: 0, gap: 8 }}>
@@ -37,7 +37,7 @@ function MetaForm({ ini, accs, base, onSave, onCancel }: { ini: Meta; accs: Acco
     {f.acc < 0 && <input inputMode="decimal" placeholder={`Importe en ${base} (0 si empiezas de cero)`} value={f.saved} onChange={e => setF({ ...f, saved: e.target.value })} />}
     <label className="l">Rentabilidad anual esperada, % (opcional; 0 si lo guardas en una cuenta)</label><input inputMode="decimal" style={{ width: 120 }} value={f.rate} onChange={e => setF({ ...f, rate: e.target.value })} />
     <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-      <button className="pri red" disabled={!ok} onClick={() => onSave({ id: ini.id, name: f.name.trim(), target: num(f.target), date: f.date, saved: f.acc < 0 ? num(f.saved) : 0, ...(f.acc >= 0 ? { accountId: f.acc } : {}), ...(num(f.rate) ? { rate: num(f.rate) } : {}) })}>Guardar meta</button>
+      <button className="pri red" disabled={!ok} onClick={() => onSave({ id: ini.id, name: f.name.trim(), target: importe(f.target), date: f.date, saved: f.acc < 0 ? importe(f.saved) : 0, ...(f.acc >= 0 ? { accountId: f.acc } : {}), ...(num(f.rate) ? { rate: num(f.rate) } : {}) })}>Guardar meta</button>
       <button className="pri" onClick={onCancel}>Cancelar</button></div></div>;
 }
 
@@ -53,7 +53,7 @@ export function Metas(ctx: Ctx & { vals: Record<number, Valuation[]> }) {
   };
   const filas = metas.map(m => { const cur = actual(m), n = mesesHasta(m.date, hoy), p = Math.min(100, Math.max(0, cur / m.target * 100)), hecha = cur >= m.target;
     return { m, cur, n, p, hecha, cuota: cuotaMensual(m.target, cur, n, m.rate) }; });
-  const necesario = filas.reduce((s, f) => s + f.cuota, 0), rac = racha(A.hist, necesario), simula = que === "" ? Math.max(0, Math.round(A.media)) : num(que);
+  const necesario = filas.reduce((s, f) => s + f.cuota, 0), rac = racha(A.hist, necesario), simula = que === "" ? Math.max(0, Math.round(A.media)) : importe(que);
   const pctMes = necesario ? Math.min(100, Math.max(0, A.esteMes / necesario * 100)) : 0, cubre = necesario ? A.media / necesario * 100 : 0;
   return <>
     {!metas.length && edit === null && <div className="info">Pon una meta (una entrada, un viaje, un colchón…) y te diré <b>cuánto tienes que ahorrar al mes</b> para llegar a tiempo y cómo vas.</div>}

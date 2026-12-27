@@ -1,4 +1,5 @@
 // Lista de movimientos y su edición.
+import { cantidad } from "./numeros";
 import { useMemo, useState } from "react";
 import { type Store, type Account, type Tx } from "./store";
 import { eur, curOf } from "./model";
@@ -10,10 +11,10 @@ import { CompartirMovimiento } from "./Compartidos";
 export function TxEditor({ t, accs, st, reload, close, all, cfg }: { t: Tx | null; accs: Account[]; st: Store; reload: () => Promise<void>; close: () => void; all: [string, string][]; cfg: Ctx["cfg"] }) {
   const [f, setF] = useState({ date: t?.date ?? today(), concept: t?.concept ?? "", amount: t ? String(t.amount).replace(".", ",") : "", accountId: t?.accountId ?? accs[0]?.id, category: t?.category ?? "Sin categoría" });
   const [sure, setSure] = useState(false), [err, setErr] = useState("");
-  const amount = parseFloat(f.amount.replace(",", ".")), sgn = amount < 0 ? -1 : 1, r2 = (n: number) => Math.round(n * 100) / 100;
+  const amount = cantidad(f.amount), sgn = amount < 0 ? -1 : 1, r2 = (n: number) => Math.round(n * 100) / 100;
   // División en varias categorías: se escriben importes positivos que han de sumar el total del movimiento.
   const [dv, setDv] = useState<{ c: string; a: string }[] | null>(t?.split?.length ? t.split.map(([c, a]) => ({ c, a: String(Math.abs(a)).replace(".", ",") })) : null);
-  const suma = (dv ?? []).reduce((s, x) => s + (parseFloat(x.a.replace(",", ".")) || 0), 0), falta = r2(Math.abs(amount || 0) - suma);
+  const suma = (dv ?? []).reduce((s, x) => s + (cantidad(x.a) || 0), 0), falta = r2(Math.abs(amount || 0) - suma);
   const cats = [...(all.some(([c]) => c === f.category) ? [] : [[f.category]]), ...all];
   return <div className="sheet" onClick={close}><div onClick={e => e.stopPropagation()}>
     <h3>{t ? "Editar movimiento" : "Añadir movimiento a mano"}</h3>
@@ -31,15 +32,15 @@ export function TxEditor({ t, accs, st, reload, close, all, cfg }: { t: Tx | nul
         {dv.length > 2 && <button className="ib" style={{ width: 34, height: 34 }} onClick={() => setDv(dv.filter((_, j) => j !== i))}>✕</button>}</div>)}
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
         <button className="pri" onClick={() => setDv([...dv, { c: "Otros gastos", a: falta > 0 ? String(falta).replace(".", ",") : "" }])}>＋ Otra categoría</button>
-        {falta > 0 && dv.length > 0 && <button className="pri" onClick={() => setDv(dv.map((y, j) => (j === dv.length - 1 ? { ...y, a: String(r2((parseFloat(y.a.replace(",", ".")) || 0) + falta)).replace(".", ",") } : y)))}>Poner el resto en la última</button>}
+        {falta > 0 && dv.length > 0 && <button className="pri" onClick={() => setDv(dv.map((y, j) => (j === dv.length - 1 ? { ...y, a: String(r2((cantidad(y.a) || 0) + falta)).replace(".", ",") } : y)))}>Poner el resto en la última</button>}
         <span className={Math.abs(falta) < 0.005 ? "cap" : "bad"}>{Math.abs(falta) < 0.005 ? "✅ Cuadra" : falta > 0 ? `Faltan ${falta.toFixed(2).replace(".", ",")}` : `Te pasas ${(-falta).toFixed(2).replace(".", ",")}`}</span></div>
       <button className="pri" style={{ marginTop: 6 }} onClick={() => setDv(null)}>Quitar la división</button></div>}
     {t && <div style={{ margin: "8px 0" }}><CompartirMovimiento t={t} cfg={cfg} st={st} reload={reload} /></div>}
     {err && <p className="bad">{err}</p>}
     <button className="pri red" onClick={async () => {
       if (!f.date || !Number.isFinite(amount) || amount === 0) return setErr("Pon una fecha y un importe distinto de 0.");
-      if (dv && (Math.abs(falta) >= 0.005 || dv.some(x => !(parseFloat(x.a.replace(",", ".")) > 0)))) return setErr("La división no cuadra con el importe: cada parte debe ser mayor que 0 y sumar el total.");
-      const split = dv ? dv.map(x => [x.c, r2(sgn * parseFloat(x.a.replace(",", ".")))] as [string, number]) : undefined;
+      if (dv && (Math.abs(falta) >= 0.005 || dv.some(x => !(cantidad(x.a) > 0)))) return setErr("La división no cuadra con el importe: cada parte debe ser mayor que 0 y sumar el total.");
+      const split = dv ? dv.map(x => [x.c, r2(sgn * cantidad(x.a))] as [string, number]) : undefined;
       const patch = { date: f.date, concept: f.concept.trim(), amount: Math.round(amount * 100) / 100, accountId: f.accountId, category: split ? [...split].sort((p, q) => Math.abs(q[1]) - Math.abs(p[1]))[0][0] : f.category, split };
       if (t) await st.updateTx(t.key, patch); else await st.addTxs([{ key: "m-" + crypto.randomUUID().replace(/-/g, ""), ...patch }]);
       await reload(); close(); }}>Guardar</button>

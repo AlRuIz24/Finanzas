@@ -20,3 +20,11 @@ export function sueldoSegunNominas(txs: Tx[]): number {
   const ms = Object.values(byM).sort((a, b) => a - b), k = ms.length; if (!k) return 0;
   return Math.round((k % 2 ? ms[(k - 1) / 2] : (ms[k / 2 - 1] + ms[k / 2]) / 2) * 12 / 100) * 100;
 }
+
+/** Importe con signo escrito a mano («1.500», «-20,50»). NaN si no se entiende. Para porcentajes y tipos de cambio usa `num`: ahí «2.504» es dos coma cinco. */
+export function cantidad(v: string): number {
+  const t = v.trim(), neg = /^[-−]/.test(t), n = leerImporte(t.replace(/^[-−+]\s*/, ""));
+  return n === null ? NaN : neg ? -n : n;
+}
+/** Igual que `cantidad`, pero 0 si está vacío o no se entiende. */
+export const importe = (v: string) => cantidad(v) || 0;

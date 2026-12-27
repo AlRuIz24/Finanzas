@@ -1,6 +1,6 @@
 {
   "name": "finanzas-app",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "Finanzas personales multibanco (PWA)",
   "scripts": {
     "dev": "vite",
@@ -25,7 +25,7 @@
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "xlsx": "^0.18.5",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "@capacitor/core": "^8.7.1",
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/share": "^8.0.3"

@@ -1,7 +1,7 @@
 import { it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { cycleBounds, cycleOf, cycleTable, investSummary, investBalance, cardMirrors } from "../src/finance";
-const ref = JSON.parse(readFileSync(`${process.env.REF_DIR}/finance.json`, "utf8").replace(/\bNaN\b/g, "null"));
+const ref = JSON.parse(readFileSync(`${process.env.REF_DIR ?? "test/reference"}/finance.json`, "utf8").replace(/\bNaN\b/g, "null"));
 it("cycle_bounds igual que Python", () => { for (const [mo, y, m, a, b] of ref.bounds) expect(cycleBounds(mo, y, m)).toEqual([a, b]); });
 it("cycle_of igual que Python", () => { for (const [mo, d, a, b, l] of ref.cycle_of) expect(cycleOf(mo, d)).toEqual([a, b, l]); });
 it("tabla de ciclos igual que Python", () => { for (const t of ref.table) expect(cycleTable(t.tx, t.mode, 6, t.today)).toEqual(t.out); });
