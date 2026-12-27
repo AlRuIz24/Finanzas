@@ -81,12 +81,15 @@ const DEFAULTS: Destino[] = [{ name: "Fondo indexado", pct: 60, rate: 7 }, { nam
 
 /** Los tres importes de los que sale todo lo de Ahorro. Plegado enseña el resumen; al tocarlo se cambian. */
 export function TusNumeros(ctx: Ctx) {
-  const { st, txs, cfg, reload } = ctx, base = cfg.baseCurrency || "EUR", E = (n: number) => eur(n, base), autoG = sueldoSegunNominas(txs), autoM = Math.max(0, Math.round(useAhorros(ctx, base).media));
+  const { st, txs, cfg, reload } = ctx, base = cfg.baseCurrency || "EUR", E = (n: number) => eur(n, base), pagas = cfg.pagas ?? 12, autoG = sueldoSegunNominas(txs, pagas), autoM = Math.max(0, Math.round(useAhorros(ctx, base).media));
   const gano = cfg.sueldoAnual ?? autoG, mes = cfg.ahorroMes ?? autoM, tengo = cfg.paraInvertir ?? 0;
   const guardar = async (p: Partial<Settings>) => { await st.saveSettings({ ...(await st.settings()), ...p }); await reload(); };
-  return <details className="box numeros"><summary><span><b>✏️ Tus números</b><span className="cap" style={{ display: "block" }}>Ganas {E(gano)} al año · apartas {E(mes)} al mes · {tengo ? `${E(tengo)} para invertir` : "sin dinero para invertir apuntado"}</span></span><span className="lnk">Cambiar</span></summary>
-    <div className="grid g3" style={{ margin: 0, gap: 8 }}>
-      <ImporteEditable label="Lo que ganas al año" moneda={base} valor={cfg.sueldoAnual} auto={autoG} origen="Calculado con tus nóminas × 12." onSave={n => guardar({ sueldoAnual: n })} />
+  return <details className="box numeros"><summary><span><b>✏️ Tus números</b><span className="cap" style={{ display: "block" }}>Ganas {E(gano)} al año en {pagas} pagas · apartas {E(mes)} al mes · {tengo ? `${E(tengo)} para invertir` : "sin dinero para invertir apuntado"}</span></span><span className="lnk">Cambiar</span></summary>
+    <div className="grid g2" style={{ margin: 0, gap: 8 }}>
+      <div><label className="l" htmlFor="pagas">En cuántas pagas cobras</label>
+        <select id="pagas" value={pagas} onChange={e => guardar({ pagas: +e.target.value })}><option value={12}>12 pagas (extras prorrateadas)</option><option value={13}>13 pagas</option><option value={14}>14 pagas (dos extras)</option><option value={15}>15 pagas</option><option value={16}>16 pagas</option></select>
+        <div className="cap">Sirve para calcular lo que ganas al año y si llegas al sueldo que pide cada banco.</div></div>
+      <ImporteEditable label="Lo que ganas al año" moneda={base} valor={cfg.sueldoAnual} auto={autoG} origen={`Calculado con tu nómina normal × ${pagas} pagas.`} onSave={n => guardar({ sueldoAnual: n })} />
       <ImporteEditable label="Cuánto apartas al mes" moneda={base} valor={cfg.ahorroMes} auto={autoM} origen="Tu ahorro medio reciente." onSave={n => guardar({ ahorroMes: n })} />
       <ImporteEditable label="Dinero que tienes para invertir" moneda={base} valor={cfg.paraInvertir} auto={0} origen="" onSave={n => guardar({ paraInvertir: n })} /></div></details>;
 }

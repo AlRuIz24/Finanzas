@@ -13,14 +13,14 @@ export function Plan({ accs, txs, moneda, otras, cfg, guardar }: { accs: Account
   const cuentas = accs.filter(a => a.kind === "cuenta" && (a.bonuses?.length || a.tiers?.length));
   const rep = Object.fromEntries(cuentas.map(a => [a.name, accountMonthReport(a, txs, ym, hoy)]));
   const liquido = Object.values(rep).reduce((t, r) => t + r.saldoHoy, 0);
-  const autoSueldo = sueldoSegunNominas(txs), autoDisp = Math.round(Math.max(liquido, 0) * 100) / 100, sueldo = cfg.sueldoAnual ?? autoSueldo, disp = cfg.planDinero ?? autoDisp;
+  const autoSueldo = sueldoSegunNominas(txs, cfg.pagas), autoDisp = Math.round(Math.max(liquido, 0) * 100) / 100, sueldo = cfg.sueldoAnual ?? autoSueldo, disp = cfg.planDinero ?? autoDisp;
   const items: Item[] = cuentas.map(a => ({ name: a.name, bonuses: a.bonuses ?? [], tiers: a.tiers ?? [], mode: a.tierMode }));
-  const R = useMemo(() => (items.length ? bonusPlan(items, disp, sueldo) : null), [JSON.stringify(items), disp, sueldo]);
+  const R = useMemo(() => (items.length ? bonusPlan(items, disp, sueldo, cfg.pagas) : null), [JSON.stringify(items), disp, sueldo, cfg.pagas]);
   if (!cuentas.length || !R) return <div className="info">Aquí te diré qué sueldo y qué saldos necesitas en cada banco para sacar el máximo. Primero apunta, en 🏦 (arriba) → cada cuenta → «Intereses y bonificaciones», lo que te da cada banco (por ejemplo, 25 € si tienes un saldo medio de más de 10.000 €).</div>;
   const p = R.plan, targets = Object.fromEntries(cuentas.filter(a => a.name in p.saldos).map(a => [a.name, p.saldos[a.name]]));
   const cur = Object.fromEntries(Object.entries(rep).map(([n, r]) => [n, r.saldoHoy]));
   const need = neededBalances(targets, rep), esteMes = Object.values(need).reduce((a, b) => a + b, 0) <= disp + 1, T = transferPlan(cur, esteMes ? need : targets);
-  const rows = cuentas.flatMap(a => evalBonuses(a, txs, ym, hoy).map(r => ({ ...r, cuenta: a.name }))), got = rows.reduce((t, r) => t + r.obtenido, 0), posible = rows.reduce((t, r) => t + r.amount, 0);
+  const rows = cuentas.flatMap(a => evalBonuses(a, txs, ym, hoy, cfg.pagas).map(r => ({ ...r, cuenta: a.name }))), got = rows.reduce((t, r) => t + r.obtenido, 0), posible = rows.reduce((t, r) => t + r.amount, 0);
   return <>
     {otras.length > 0 && <div className="cap" style={{ marginBottom: 8 }}>El plan solo usa tus cuentas en {moneda} (la moneda base). Quedan fuera: {otras.join(", ")}.</div>}
     <div className="box"><b>🎯 Lo máximo que puedes sacar a tus bancos</b><div className="cap">Con lo que ganas al año ({eur(sueldo)}, arriba en «Tus números») y este dinero:</div>

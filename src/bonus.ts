@@ -1,5 +1,6 @@
 // Bonificaciones, intereses por tramos y optimizador de saldos/traspasos (port de core.py)
 import { norm } from "./text";
+import { nominaTipica } from "./numeros";
 import { accountMonthReport, periodBounds } from "./model";
 import type { Account, Bonus, Tier, Tx } from "./store";
 
@@ -29,11 +30,12 @@ export function tierInterest(avg: number, tiers: Tier[], mode: "total" | "margin
 export const nfmt = (x: number, d = 0) => { const [i, f] = Math.abs(x).toFixed(d).split("."); return (x < 0 ? "-" : "") + i.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (f ? "," + f : ""); };
 const g = (x: number) => String(Number(x.toPrecision(6)));
 const kws = (b: Bonus) => (b.keywords?.trim() ? b.keywords : BONUS_KW[b.kind] ?? "").split(",").map(x => norm(x).trim()).filter(Boolean);
-const pagasOf = (b: Bonus) => (b.pagas && b.pagas > 0 ? b.pagas : 12);
+/** Pagas al año: las de la bonificación si se han puesto a mano; si no, las de «Tus números». */
+const pagasOf = (b: Bonus, pagas = 12) => (b.pagas && b.pagas > 0 ? b.pagas : pagas);
 
 export interface BonusResult { name: string; kind: string; cumple: boolean; detalle: string; amount: number; obtenido: number }
 
-export function evalBonuses(a: Account, txs: Tx[], ym: string, today?: string): BonusResult[] {
+export function evalBonuses(a: Account, txs: Tx[], ym: string, today?: string, pagas = 12): BonusResult[] {
   const [p0, p1] = periodBounds(a.avgStartDay, ym), m = txs.filter(t => t.accountId === a.id && t.date >= p0 && t.date <= p1);
   const norms = m.map(t => norm(t.concept)); let avg: number | null = null; const out: BonusResult[] = [];
   for (const b of a.bonuses ?? []) {
@@ -46,7 +48,8 @@ export function evalBonuses(a: Account, txs: Tx[], ym: string, today?: string): 
     else if (b.kind === "nomina" || b.kind === "sueldo") {
       const r = pick((t, h) => h && t.amount > 0), tot = r.reduce((s, t) => s + t.amount, 0);
       if (b.kind === "nomina") { ok = r.length > 0; det = r.length ? `nómina de ${nfmt(tot, 2)} €` : "sin nómina este mes"; }
-      else { const anual = tot * pagasOf(b); ok = anual >= th && tot > 0; det = `nómina ${nfmt(tot)} € × ${g(pagasOf(b))} = ${nfmt(anual)} €/año (pide ${nfmt(th)} €)`; }
+      else { const tip = nominaTipica(txs.filter(t => t.accountId === a.id)), mes = tip > 0 && tot > tip * 1.5 ? tip : tot;      // mes con paga extra: cuenta la nómina normal
+        const anual = mes * pagasOf(b, pagas); ok = anual >= th && tot > 0; det = `nómina ${nfmt(mes)} € × ${g(pagasOf(b, pagas))} = ${nfmt(anual)} €/año (pide ${nfmt(th)} €)`; }
     } else if (b.kind === "recibos") { const r = pick((t, h) => t.amount < 0 && (h || t.category === "Vivienda y suministros")); ok = r.length > 0; det = r.length ? `${r.length} recibo(s) de suministros` : "ningún recibo de suministros"; }
     out.push({ name: b.name, kind: b.kind, cumple: ok, detalle: det, amount: b.amount || 0, obtenido: ok ? b.amount || 0 : 0 });
   }
@@ -58,7 +61,7 @@ export interface Plan { bruto: number; bonificaciones: number; intereses: number
 
 /** Mejor reparto de nómina y saldos entre cuentas (fuerza bruta). Supuestos: la nómina va a UNA cuenta; Bizum, tarjeta y recibos se
  *  cumplen en todas; lo que sobra tras llegar a los saldos exigidos va a la cuenta donde más rinde. */
-export function bonusPlan(items: Item[], disponible: number, sueldoAnual: number) {
+export function bonusPlan(items: Item[], disponible: number, sueldoAnual: number, pagas = 12) {
   const accs = items.filter(i => i.bonuses.length || i.tiers.length).map(i => ({
     name: i.name, b: i.bonuses, tiers: i.tiers, mode: i.mode ?? "total",
     levels: [...new Set([0, ...i.bonuses.filter(x => x.kind === "saldo_medio").map(x => x.threshold || 0), ...i.tiers.map(t => t.minAvg).filter(v => v > 0)])].sort((a, b) => a - b),
@@ -86,7 +89,7 @@ export function bonusPlan(items: Item[], disponible: number, sueldoAnual: number
   };
   const plan = best(sueldoAnual), cand = [...new Set(accs.flatMap(a => a.nom.filter(x => x.kind === "sueldo").map(x => x.threshold || 0)))].sort((a, b) => a - b);
   const maxv = best(Infinity).bruto, need = cand.find(S => best(Math.max(S, 0.01)).bruto >= maxv - 1e-9) ?? null;
-  const requisitos = accs.map(a => { const sl = a.nom.filter(x => x.kind === "sueldo").map(x => [x.threshold || 0, pagasOf(x)] as [number, number]);
+  const requisitos = accs.map(a => { const sl = a.nom.filter(x => x.kind === "sueldo").map(x => [x.threshold || 0, pagasOf(x, pagas)] as [number, number]);
     const S = Math.max(0, ...sl.map(x => x[0])), p = (sl.find(x => x[0] === S) ?? [0, 12])[1];
     return { cuenta: a.name, saldo_medio: Math.max(...a.levels), sueldo_anual: sl.length ? S : null, nomina_mensual: sl.length ? S / p : null, tiene_nomina: a.nom.length > 0, max_mes: a.b.reduce((s, x) => s + (x.amount || 0), 0) }; });
   return { plan, sueldo_para_maximo: need, max_posible: maxv, requisitos };

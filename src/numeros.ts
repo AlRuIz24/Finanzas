@@ -13,12 +13,17 @@ export function leerImporte(v: string): number | null {
 /** Cómo se enseña un importe dentro de una casilla: «33.500» o «33.500,5». */
 export const escribirImporte = (n: number) => { const [e, d] = String(Math.round(n * 100) / 100).split("."); return e.replace(/\B(?=(\d{3})+$)/g, ".") + (d ? "," + d : ""); };
 
-/** Lo que cobras al año según tus nóminas: la nómina mensual típica (mediana) × 12, redondeada a centenas. 0 si no hay nóminas. No cuenta los traspasos («Traspaso desde cuenta nómina»). */
-export function sueldoSegunNominas(txs: Tx[]): number {
+/** Lo que cobras al año según tus nóminas: la nómina mensual típica (mediana, así un mes con paga extra no la infla) × el número de pagas, redondeada a centenas. 0 si no hay nóminas. No cuenta los traspasos («Traspaso desde cuenta nómina»). */
+export function sueldoSegunNominas(txs: Tx[], pagas = 12): number {
+  return Math.round(nominaTipica(txs) * pagas / 100) * 100;
+}
+
+/** La nómina de un mes normal (mediana de los meses con nómina). 0 si no hay. */
+export function nominaTipica(txs: Tx[]): number {
   const byM: Record<string, number> = {};
   for (const t of txs) if (t.amount > 0 && t.category !== "Transferencia interna" && norm(t.concept).includes("nomina")) byM[t.date.slice(0, 7)] = (byM[t.date.slice(0, 7)] ?? 0) + t.amount;
   const ms = Object.values(byM).sort((a, b) => a - b), k = ms.length; if (!k) return 0;
-  return Math.round((k % 2 ? ms[(k - 1) / 2] : (ms[k / 2 - 1] + ms[k / 2]) / 2) * 12 / 100) * 100;
+  return k % 2 ? ms[(k - 1) / 2] : (ms[k / 2 - 1] + ms[k / 2]) / 2;
 }
 
 /** Importe con signo escrito a mano («1.500», «-20,50»). NaN si no se entiende. Para porcentajes y tipos de cambio usa `num`: ahí «2.504» es dos coma cinco. */

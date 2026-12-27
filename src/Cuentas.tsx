@@ -9,7 +9,7 @@ import { BONUS_KINDS, BONUS_SHORT } from "./bonus";
 import { Tope } from "./Candado";
 import { MAX_CUENTAS, puedeAnadirCuenta } from "./premium";
 
-function CuentaEditor({ a, st, reload }: { a: Account; st: Store; reload: () => Promise<void> }) {
+function CuentaEditor({ a, st, reload, pagas }: { a: Account; st: Store; reload: () => Promise<void>; pagas: number }) {
   const [tiers, setTiers] = useState<Tier[]>(a.tiers ?? []), [bon, setBon] = useState<Bonus[]>(a.bonuses ?? []), [mode, setMode] = useState(a.tierMode ?? "total");
   const [ok, setOk] = useState("");
   const inp = (v: number | undefined, f: (n: number) => void, w = 90, leer = importe) => <input style={{ width: w }} inputMode="decimal" defaultValue={v ?? ""} onBlur={e => f(leer(e.target.value))} />;
@@ -23,7 +23,7 @@ function CuentaEditor({ a, st, reload }: { a: Account; st: Store; reload: () => 
     {bon.map((b, i) => <div className="box" key={i} style={{ padding: 10, margin: "6px 0" }}>
       <select value={b.kind} onChange={e => setBon(bon.map((x, j) => (j === i ? { ...x, kind: e.target.value as BonusKind, name: BONUS_SHORT[e.target.value] } : x)))}>{Object.entries(BONUS_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>Importe exigido {inp(b.threshold, n => setBon(bon.map((x, j) => (j === i ? { ...x, threshold: n } : x))))} € · Te dan {inp(b.amount, n => setBon(bon.map((x, j) => (j === i ? { ...x, amount: n } : x))), 80)} €
-        {b.kind === "sueldo" && <>· pagas {inp(b.pagas ?? 12, n => setBon(bon.map((x, j) => (j === i ? { ...x, pagas: n } : x))), 60)}</>}
+        {b.kind === "sueldo" && <>· pagas {inp(b.pagas ?? pagas, n => setBon(bon.map((x, j) => (j === i ? { ...x, pagas: !n || n === pagas ? undefined : n } : x))), 60)}</>}
         <button className="ib" style={{ width: 30, height: 30 }} onClick={() => setBon(bon.filter((_, j) => j !== i))}>✕</button></div></div>)}
     <button className="pri" onClick={() => setBon([...bon, { name: BONUS_SHORT.saldo_medio, kind: "saldo_medio", threshold: 0, amount: 0 }])}>＋ Añadir bonificación</button>
     <div><button className="pri red" onClick={async () => { 
@@ -33,7 +33,7 @@ function CuentaEditor({ a, st, reload }: { a: Account; st: Store; reload: () => 
 const KIND_ICON = { cuenta: "🏦", tarjeta: "💳", inversion: "📈" } as const, KIND_NAME = { cuenta: "Cuenta", tarjeta: "Tarjeta de crédito", inversion: "Inversión" } as const;
 
 /** Todo lo de una cuenta en un solo sitio: datos, importación, bonificaciones y borrado. */
-function Ficha({ a, accs, n, st, reload, premium }: { a: Account; accs: Account[]; n: number; st: Store; reload: () => Promise<void>; premium: boolean }) {
+function Ficha({ a, accs, n, st, reload, premium, pagas }: { pagas: number; a: Account; accs: Account[]; n: number; st: Store; reload: () => Promise<void>; premium: boolean }) {
   const [name, setName] = useState(a.name), [sure, setSure] = useState(false), [day, setDay] = useState(String(a.avgStartDay ?? ""));
   const cards = accs.filter(x => x.kind === "tarjeta"), save = async (p: Partial<Account>) => { await st.saveAccount({ ...a, ...p }); await reload(); };
   const cm = a.csvMap, colName = (i: number | null | undefined) => (i === null || i === undefined ? "—" : cm?.names[i] || `columna ${i + 1}`);
@@ -56,7 +56,7 @@ function Ficha({ a, accs, n, st, reload, premium }: { a: Account; accs: Account[
       <button className="pri" style={{ marginLeft: 8 }} onClick={() => save({ csvMap: undefined })}>Olvidar</button></div>
       : <div className="cap">Aún no hay columnas recordadas: se elegirán en la primera importación.</div>}
 
-    {a.kind === "cuenta" && <><div className="lab" style={{ marginTop: 14 }}><b>Intereses y bonificaciones</b></div>{premium ? <CuentaEditor a={a} st={st} reload={reload} /> : <Tope f="ganar">Apunta los tramos de interés y las bonificaciones de tu banco, y te digo qué saldo mantener para cobrarlas.{(a.tiers?.length || a.bonuses?.length) ? " Lo que ya tenías apuntado sigue guardado." : ""}</Tope>}</>}
+    {a.kind === "cuenta" && <><div className="lab" style={{ marginTop: 14 }}><b>Intereses y bonificaciones</b></div>{premium ? <CuentaEditor a={a} st={st} reload={reload} pagas={pagas} /> : <Tope f="ganar">Apunta los tramos de interés y las bonificaciones de tu banco, y te digo qué saldo mantener para cobrarlas.{(a.tiers?.length || a.bonuses?.length) ? " Lo que ya tenías apuntado sigue guardado." : ""}</Tope>}</>}
 
     <div style={{ marginTop: 14 }}><button className="pri" style={{ color: "var(--bad)" }} onClick={async () => { if (!sure) return setSure(true); await st.deleteAccount(a.id); await reload(); }}>
       {sure ? `¿Seguro? Se borrarán también sus ${n} movimientos (queda una copia automática). Pulsa otra vez` : "🗑 Eliminar cuenta"}</button></div></>;
@@ -70,7 +70,7 @@ export function Cuentas({ st, accs, txs, cfg, reload, premium = true }: Ctx) {
     {accs.length === 0 && <div className="info">Aún no tienes cuentas. Añade la primera abajo.</div>}
     {sorted.map(a => { const n = txs.filter(t => t.accountId === a.id).length, cu = curOf(a);
       return <Sec key={a.id} id={"a" + a.id} icon={KIND_ICON[a.kind]} title={a.name} open={open} set={setOpen}
-        sub={`${KIND_NAME[a.kind]} · ${cu} · ${n} movimientos${a.kind === "cuenta" && !a.liquid ? " · 🔒 no líquida" : ""}`}><Ficha a={a} accs={accs} n={n} st={st} reload={reload} premium={premium} /></Sec>; })}
+        sub={`${KIND_NAME[a.kind]} · ${cu} · ${n} movimientos${a.kind === "cuenta" && !a.liquid ? " · 🔒 no líquida" : ""}`}><Ficha a={a} accs={accs} n={n} st={st} reload={reload} premium={premium} pagas={cfg.pagas ?? 12} /></Sec>; })}
     {!puedeAnadirCuenta(premium, accs.length) ? <Tope f="cuentas">La versión gratuita incluye {MAX_CUENTAS} cuentas o tarjetas{accs.length > MAX_CUENTAS ? ". Las que ya tenías siguen funcionando igual." : "."}</Tope> : <div className="box"><b>➕ Añadir cuenta</b>
       <input placeholder="Nombre (p. ej. BBVA)" value={name} onChange={e => setName(e.target.value)} />
       <select value={kind} onChange={e => setKind(e.target.value as Account["kind"])}><option value="cuenta">Cuenta</option><option value="tarjeta">Tarjeta de crédito</option><option value="inversion" disabled={!premium}>Inversión{premium ? "" : " 🔒 Premium"}</option></select>
